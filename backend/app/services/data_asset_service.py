@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import zipfile
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -303,11 +305,51 @@ class DataAssetService:
                     entry_name = str(
                         record.get("relative_path") or record.get("filename") or record.get("file_id")
                     )
-                    info = zipfile.ZipInfo(entry_name, date_time=datetime.now().timetuple()[:6])
-                    info.compress_type = zipfile.ZIP_DEFLATED
-                    with archive.open(info, "w") as target:
-                        for block in self._open_object_stream(record):
-                            target.write(block)
+                    self._write_zip_entry(archive, record, entry_name)
+        except Exception:
+            _safe_remove(temp_path)
+            raise
+        return temp_path
+
+    def pack_assets_to_zip(self, asset_ids: Sequence[str]) -> str:
+        """把多个资产下的全部文件打包为 zip 临时文件，每个资产占一个顶层目录。
+
+        任一资产不存在时整体失败，避免调用方拿到缺少数据的压缩包。
+
+        Args:
+            asset_ids: 数据资产 ID 列表，重复 ID 只处理一次。
+
+        Returns:
+            临时压缩包路径，由调用方负责清理。
+
+        Raises:
+            HTTPException: 任一资产不存在、所选资产都没有文件或对象读取失败。
+        """
+        unique_ids = list(dict.fromkeys(asset_ids))
+        records = []
+        for asset_id in unique_ids:
+            record = self._repository.get_asset(asset_id)
+            if record is None:
+                raise HTTPException(status_code=404, detail=f"数据资产不存在: {asset_id}")
+            records.append(record)
+
+        fd, temp_path = tempfile.mkstemp(suffix=".zip")
+        os.close(fd)
+        try:
+            entry_count = 0
+            with zipfile.ZipFile(temp_path, "w", zipfile.ZIP_DEFLATED) as archive:
+                for dir_name, asset_id in zip(_build_asset_dir_names(records), unique_ids):
+                    for file_record in self._repository.list_files(asset_id, limit=2000):
+                        raw_name = str(
+                            file_record.get("relative_path")
+                            or file_record.get("filename")
+                            or file_record.get("file_id")
+                        )
+                        entry_path = _to_zip_path(raw_name, str(file_record.get("file_id")))
+                        self._write_zip_entry(archive, file_record, f"{dir_name}/{entry_path}")
+                        entry_count += 1
+            if entry_count == 0:
+                raise HTTPException(status_code=404, detail="所选资产下没有可下载的文件")
         except Exception:
             _safe_remove(temp_path)
             raise
@@ -343,6 +385,28 @@ class DataAssetService:
                 response.release_conn()
 
         return _iterator()
+
+    def _write_zip_entry(
+        self,
+        archive: zipfile.ZipFile,
+        record: dict[str, Any],
+        entry_name: str,
+    ) -> None:
+        """把一个数据文件从对象存储读出并写入 zip 压缩包。
+
+        Args:
+            archive: 已打开待写入的 zip 压缩包。
+            record: 数据文件记录。
+            entry_name: 文件在压缩包内的条目名。
+
+        Raises:
+            HTTPException: 对象存储读取失败时向上抛出。
+        """
+        info = zipfile.ZipInfo(entry_name, date_time=datetime.now().timetuple()[:6])
+        info.compress_type = zipfile.ZIP_DEFLATED
+        with archive.open(info, "w") as target:
+            for block in self._open_object_stream(record):
+                target.write(block)
 
     def _remove_storage_object(self, record: dict[str, Any]) -> None:
         """删除文件记录对应的 MinIO 存储对象。
@@ -580,6 +644,51 @@ class DataAssetService:
                 self._minio_client.make_bucket(bucket_name)
         except S3Error as exc:
             raise HTTPException(status_code=502, detail=f"MinIO bucket 初始化失败: {exc}") from exc
+
+
+def _to_zip_path(raw_name: str, fallback: str) -> str:
+    """把文件记录中的路径或名称规范为安全的 zip 条目路径。
+
+    Args:
+        raw_name: 文件记录中的原始相对路径或名称。
+        fallback: 规范后为空时使用的兜底名称。
+
+    Returns:
+        以 `/` 分隔，不含空片段、当前目录和上级目录片段的相对路径。
+    """
+    segments = [
+        segment
+        for segment in re.split(r"[\\/]+", raw_name)
+        if segment not in ("", ".", "..")
+    ]
+    return "/".join(segments) or fallback
+
+
+def _build_asset_dir_names(records: list[dict[str, Any]]) -> list[str]:
+    """为每个资产生成压缩包内的顶层目录名，重名时追加资产 ID 区分。
+
+    Args:
+        records: 资产记录列表。
+
+    Returns:
+        与资产记录顺序一一对应的目录名列表。
+    """
+    dir_names: list[str] = []
+    used_names: set[str] = set()
+    for record in records:
+        asset_id = str(record.get("asset_id") or "")
+        raw_name = str(
+            record.get("root_name") or record.get("filename") or record.get("asset_group_id") or asset_id
+        )
+        base_name = _to_zip_path(raw_name, asset_id).rsplit("/", 1)[-1]
+        dir_name = base_name
+        if dir_name in used_names:
+            dir_name = f"{base_name} ({asset_id[:8]})"
+        if dir_name in used_names:
+            dir_name = f"{base_name} ({asset_id})"
+        used_names.add(dir_name)
+        dir_names.append(dir_name)
+    return dir_names
 
 
 def _safe_remove(path: str) -> None:

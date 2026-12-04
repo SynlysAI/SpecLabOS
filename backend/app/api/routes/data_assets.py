@@ -12,6 +12,7 @@ from app.core.auth import parse_access_token
 from app.core.config import get_settings
 from app.runtime import get_device_permission_service
 from app.schemas.data_assets import (
+    DataAssetBatchDownloadRequest,
     DataAssetDeviceStatsResponse,
     DataAssetFileListResponse,
     DataAssetListResponse,
@@ -275,6 +276,29 @@ def download_data_asset(
 
     zip_name = f"{str(record.get('root_name') or record.get('filename') or record.get('asset_group_id') or asset_id)}.zip"
     temp_path = service.pack_asset_to_zip(asset_id)
+    background_tasks.add_task(_remove_temp_file, temp_path)
+    return FileResponse(temp_path, media_type="application/zip", filename=zip_name)
+
+
+@router.post("/assets/batch-download")
+def batch_download_data_assets(
+    payload: DataAssetBatchDownloadRequest,
+    background_tasks: BackgroundTasks,
+) -> FileResponse:
+    """把多个数据资产打包为一个 zip 下载，每个资产占压缩包内一个顶层目录。
+
+    Args:
+        payload: 批量下载请求，含资产 ID 列表。
+        background_tasks: 响应完成后清理临时文件的背景任务。
+
+    Returns:
+        zip 压缩包响应。
+
+    Raises:
+        HTTPException: 任一资产不存在、所选资产都没有文件或打包失败。
+    """
+    zip_name = f"speclabos-assets-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}.zip"
+    temp_path = DataAssetService().pack_assets_to_zip(payload.asset_ids)
     background_tasks.add_task(_remove_temp_file, temp_path)
     return FileResponse(temp_path, media_type="application/zip", filename=zip_name)
 

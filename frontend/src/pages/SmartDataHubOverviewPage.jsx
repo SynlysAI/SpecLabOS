@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Col,
+  DatePicker,
   Descriptions,
   Drawer,
   Empty,
@@ -26,8 +27,12 @@ import {
   DownloadOutlined,
   FileSearchOutlined,
   HddOutlined,
-  ReloadOutlined
+  ReloadOutlined,
+  SearchOutlined
 } from "@ant-design/icons";
+import zhCN from "antd/locale/zh_CN";
+import dayjs from "dayjs";
+import "dayjs/locale/zh-cn";
 
 import PageToolbar from "../components/PageToolbar";
 import StatusTag from "../components/StatusTag";
@@ -37,6 +42,7 @@ import {
   deleteDataAssetFile,
   downloadDataAssetFile,
   downloadDataAssetZip,
+  downloadDataAssetsZip,
   fetchDataAssetFiles,
   fetchDataAssetOverview,
   fetchDataAssets
@@ -58,11 +64,39 @@ const DEFAULT_OVERVIEW = {
 
 const DEFAULT_FILTERS = {
   keyword: "",
-  device_id: "",
+  // 下拉类筛选项未选择时必须是 undefined：空字符串会被 Select 当成一项空值，占位文字就不显示了。
+  device_id: undefined,
   collector_id: "",
-  data_type: "all",
-  asset_kind: "all",
+  data_type: undefined,
+  asset_kind: undefined,
+  ingested_range: null,
   limit: 100
+};
+
+/**
+ * 筛选栏表单的类名，全局样式中用它把字段名排成控件上方的小号浅色文字。
+ */
+const FILTER_FORM_CLASS = "asset-filter-form";
+
+/**
+ * 筛选栏各表单项的通用样式：去掉表单项自带的底部外边距，统一由表单的 gap 控制间距。
+ */
+const FILTER_ITEM_STYLE = { marginBottom: 0 };
+
+/**
+ * 入库时间范围选择器弹层的类名，全局样式中用它把范围选择改成只显示一个日历。
+ */
+const INGESTED_RANGE_POPUP_CLASS = "ingested-range-picker-dropdown";
+
+/**
+ * 筛选栏控件宽度（像素）。字段名已显示在控件上方，占位文字只需表达“全部”或取值范围。
+ */
+const FILTER_WIDTHS = {
+  device: 230,
+  ingestedRange: 230,
+  keyword: 210,
+  collector: 138,
+  select: 124
 };
 
 /**
@@ -74,9 +108,23 @@ const ASSET_KIND_LABELS = {
 };
 
 const ASSET_KIND_OPTIONS = [
-  { label: "全部资产类型", value: "all" },
   { label: "文件", value: "file" },
   { label: "目录资产", value: "directory" }
+];
+
+/**
+ * 入库时间快捷区间（按天），点击时才按当前时间计算，避免页面长时间打开后区间过期。
+ */
+const INGESTED_TIME_PRESETS = [
+  { label: "今天", value: () => [dayjs().startOf("day"), dayjs().endOf("day")] },
+  {
+    label: "近 7 天",
+    value: () => [dayjs().subtract(6, "day").startOf("day"), dayjs().endOf("day")]
+  },
+  {
+    label: "近 30 天",
+    value: () => [dayjs().subtract(29, "day").startOf("day"), dayjs().endOf("day")]
+  }
 ];
 
 const CHART_COLORS = ["#1677ff", "#52c41a", "#faad14", "#722ed1", "#13c2c2", "#f5222d"];
@@ -204,6 +252,8 @@ function buildOptions(distribution) {
 /**
  * 按设备分布数据生成设备下拉选项。
  *
+ * 选项文字只保留设备名，选中后选择框里显示得更短；数量信息作为附加字段留给选项渲染使用。
+ *
  * Args:
  *     distribution: 概览接口返回的设备分布列表。
  *
@@ -212,9 +262,67 @@ function buildOptions(distribution) {
  */
 function buildDeviceOptions(distribution) {
   return (distribution || []).map((item) => ({
-    label: `${item.label || item.key}（${item.asset_count} 资产 / ${item.file_count} 文件）`,
-    value: item.key
+    label: item.label || item.key,
+    value: item.key,
+    asset_count: item.asset_count,
+    file_count: item.file_count
   }));
+}
+
+/**
+ * 渲染设备下拉选项：设备名为主体，资产与文件数量为次要信息。
+ *
+ * Args:
+ *     option: Select 传入的选项信息，data 字段为原始选项数据。
+ *
+ * Returns:
+ *     设备选项节点。
+ */
+function renderDeviceOption(option) {
+  const { asset_count: assetCount, file_count: fileCount } = option.data;
+  return (
+    <Space size={8}>
+      <span>{option.label}</span>
+      <Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+        {assetCount} 资产 / {fileCount} 文件
+      </Text>
+    </Space>
+  );
+}
+
+/**
+ * 把筛选表单中的入库时间范围转换为接口使用的 ISO 时间边界。
+ *
+ * 时间按天选择，起止日期会分别归一到当天的开始和结束，保证首尾两天的数据整天都命中。
+ *
+ * Args:
+ *     filters: 筛选表单的取值。
+ *
+ * Returns:
+ *     追加了 ingested_start / ingested_end 的筛选条件，未选择时间时对应字段为空。
+ */
+function withIngestedBounds(filters) {
+  const [ingestedStart, ingestedEnd] = filters.ingested_range || [];
+  return {
+    ...filters,
+    ingested_start: ingestedStart ? ingestedStart.startOf("day").toISOString() : undefined,
+    ingested_end: ingestedEnd ? ingestedEnd.endOf("day").toISOString() : undefined
+  };
+}
+
+/**
+ * 生成批量下载压缩包的文件名，所选资产属于同一设备时带上设备 ID。
+ *
+ * Args:
+ *     selectedAssets: 勾选的数据资产列表。
+ *
+ * Returns:
+ *     形如 speclabos-{设备 ID|assets}-{时间戳}.zip 的文件名。
+ */
+function buildBatchZipName(selectedAssets) {
+  const deviceIds = [...new Set(selectedAssets.map((item) => item.device_id).filter(Boolean))];
+  const scope = deviceIds.length === 1 ? deviceIds[0] : "assets";
+  return `speclabos-${scope}-${dayjs().format("YYYYMMDD-HHmmss")}.zip`;
 }
 
 /**
@@ -363,6 +471,9 @@ export default function SmartDataHubOverviewPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectedDeviceId, setSelectedDeviceId] = useState("");
+  const [timeFiltered, setTimeFiltered] = useState(false);
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
+  const [batchDownloading, setBatchDownloading] = useState(false);
   const [downloadingKey, setDownloadingKey] = useState("");
 
   const dataTypeOptions = useMemo(() => {
@@ -371,7 +482,6 @@ export default function SmartDataHubOverviewPage() {
       .map((item) => item.key)
       .filter((key) => key && !knownKeys.has(key));
     return [
-      { label: "全部类型", value: "all" },
       ...Object.entries(DATA_TYPE_LABELS).map(([value, label]) => ({ value, label })),
       ...extraKeys.map((value) => ({ value, label: value }))
     ];
@@ -380,6 +490,10 @@ export default function SmartDataHubOverviewPage() {
     () => buildDeviceOptions(overview.device_distribution),
     [overview.device_distribution]
   );
+  const selectedAssets = useMemo(() => {
+    const selectedKeySet = new Set(selectedRowKeys);
+    return assets.filter((item) => selectedKeySet.has(item.row_key));
+  }, [assets, selectedRowKeys]);
 
   const columns = [
     {
@@ -400,7 +514,7 @@ export default function SmartDataHubOverviewPage() {
       title: "数据类型",
       dataIndex: "data_type",
       key: "data_type",
-      width: 140,
+      width: 120,
       render: (value) => <Tag color="blue">{formatDataTypeLabel(value)}</Tag>
     },
     { title: "设备", dataIndex: "device_id", key: "device_id", width: 160 },
@@ -409,15 +523,15 @@ export default function SmartDataHubOverviewPage() {
       title: "资产类型",
       dataIndex: "asset_kind",
       key: "asset_kind",
-      width: 110,
+      width: 96,
       render: (value) => ASSET_KIND_LABELS[value] || ""
     },
-    { title: "文件数", dataIndex: "file_count", key: "file_count", width: 90 },
+    { title: "文件数", dataIndex: "file_count", key: "file_count", width: 80 },
     {
       title: "总大小",
       dataIndex: "total_size",
       key: "total_size",
-      width: 110,
+      width: 100,
       render: (value) => formatBytes(value)
     },
     {
@@ -441,7 +555,7 @@ export default function SmartDataHubOverviewPage() {
     {
       title: "操作",
       key: "actions",
-      width: 110,
+      width: 96,
       render: (_, record) => (
         <Space size={0}>
           <Tooltip title="下载资产文件">
@@ -545,8 +659,11 @@ export default function SmartDataHubOverviewPage() {
   async function loadAssets(filters = form.getFieldsValue()) {
     setAssetsLoading(true);
     try {
-      const response = await fetchDataAssets({ ...DEFAULT_FILTERS, ...filters });
-      setAssets(normalizeAssets(response.items));
+      const response = await fetchDataAssets(withIngestedBounds({ ...DEFAULT_FILTERS, ...filters }));
+      const nextAssets = normalizeAssets(response.items);
+      setAssets(nextAssets);
+      // 列表变化后剔除已不在结果中的勾选项，翻页后仍存在的勾选继续保留。
+      setSelectedRowKeys((keys) => keys.filter((key) => nextAssets.some((item) => item.row_key === key)));
       setTotal(response.total);
       setLoadFailed(false);
       setErrorMessage("");
@@ -567,6 +684,17 @@ export default function SmartDataHubOverviewPage() {
   function refreshAll() {
     loadOverview();
     loadAssets(form.getFieldsValue());
+  }
+
+  /**
+   * 同步筛选提示依赖的状态：是否已选设备、是否已选入库时间范围。
+   *
+   * Args:
+   *     values: 筛选表单的取值。
+   */
+  function syncFilterHint(values) {
+    setSelectedDeviceId(values.device_id || "");
+    setTimeFiltered(Boolean(values.ingested_range?.[0]));
   }
 
   /**
@@ -619,6 +747,40 @@ export default function SmartDataHubOverviewPage() {
       message.error(buildRequestErrorMessage(error));
     } finally {
       setDownloadingKey("");
+    }
+  }
+
+  /**
+   * 批量下载勾选的数据资产：只勾选一个时沿用单资产下载，勾选多个时打包为一个 zip。
+   */
+  async function handleBatchDownload() {
+    if (!selectedAssets.length) {
+      message.warning("请先勾选要下载的数据资产");
+      return;
+    }
+    if (selectedAssets.length === 1) {
+      await handleDownloadAsset(selectedAssets[0]);
+      return;
+    }
+
+    const tipKey = "batch-download-tip";
+    setBatchDownloading(true);
+    message.open({
+      key: tipKey,
+      type: "loading",
+      content: `正在打包 ${selectedAssets.length} 个资产，请稍候…`
+    });
+    try {
+      await downloadDataAssetsZip(
+        selectedAssets.map((item) => item.asset_id),
+        buildBatchZipName(selectedAssets)
+      );
+      message.open({ key: tipKey, type: "success", content: "压缩包已开始下载" });
+    } catch (error) {
+      console.error("批量下载数据资产失败", error);
+      message.open({ key: tipKey, type: "error", content: buildRequestErrorMessage(error) });
+    } finally {
+      setBatchDownloading(false);
     }
   }
 
@@ -703,7 +865,7 @@ export default function SmartDataHubOverviewPage() {
 
   useEffect(() => {
     form.setFieldsValue(DEFAULT_FILTERS);
-    setSelectedDeviceId(DEFAULT_FILTERS.device_id);
+    syncFilterHint(DEFAULT_FILTERS);
     loadOverview();
     loadAssets(DEFAULT_FILTERS);
   }, []);
@@ -767,41 +929,79 @@ export default function SmartDataHubOverviewPage() {
       <Card
         title="按设备查看数据资产"
         extra={
-          <Button icon={<ReloadOutlined />} onClick={refreshAll}>
-            刷新
-          </Button>
+          <Space>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!selectedAssets.length}
+              loading={batchDownloading}
+              onClick={handleBatchDownload}
+            >
+              {`批量下载${selectedAssets.length ? `（${selectedAssets.length}）` : ""}`}
+            </Button>
+            <Button icon={<ReloadOutlined />} onClick={refreshAll}>
+              刷新
+            </Button>
+          </Space>
         }
       >
         <Form
           form={form}
-          layout="inline"
+          className={FILTER_FORM_CLASS}
+          layout="vertical"
           onFinish={loadAssets}
-          onValuesChange={(_, values) => setSelectedDeviceId(values.device_id || "")}
-          style={{ marginBottom: 16 }}
+          onValuesChange={(_, values) => syncFilterHint(values)}
+          style={{ display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 8, marginBottom: 12 }}
         >
-          <Form.Item name="device_id" label="设备" style={{ marginBottom: 8 }}>
+          <Form.Item name="device_id" label="设备" style={FILTER_ITEM_STYLE}>
             <Select
               allowClear
               showSearch
-              placeholder="先选择设备查看数据资产"
+              placeholder="全部"
               options={deviceOptions}
               optionFilterProp="label"
-              style={{ width: 320 }}
+              optionRender={renderDeviceOption}
+              popupMatchSelectWidth={false}
+              style={{ width: FILTER_WIDTHS.device }}
             />
           </Form.Item>
-          <Form.Item name="keyword" style={{ marginBottom: 8 }}>
-            <Input allowClear placeholder="搜索资产名 / 文件名 / 资产组" style={{ width: 220 }} />
+          <Form.Item name="ingested_range" label="入库时间" style={FILTER_ITEM_STYLE}>
+            <DatePicker.RangePicker
+              allowClear
+              locale={zhCN.DatePicker}
+              classNames={{ popup: { root: INGESTED_RANGE_POPUP_CLASS } }}
+              placeholder={["开始日期", "结束日期"]}
+              presets={INGESTED_TIME_PRESETS}
+              style={{ width: FILTER_WIDTHS.ingestedRange }}
+            />
           </Form.Item>
-          <Form.Item name="collector_id" style={{ marginBottom: 8 }}>
-            <Input allowClear placeholder="Collector ID" style={{ width: 150 }} />
+          <Form.Item name="keyword" label="关键词" style={FILTER_ITEM_STYLE}>
+            <Input
+              allowClear
+              placeholder="资产名/文件名/资产组"
+              prefix={<SearchOutlined />}
+              style={{ width: FILTER_WIDTHS.keyword }}
+            />
           </Form.Item>
-          <Form.Item name="data_type" style={{ marginBottom: 8 }}>
-            <Select options={dataTypeOptions} style={{ width: 150 }} />
+          <Form.Item name="collector_id" label="采集器ID" style={FILTER_ITEM_STYLE}>
+            <Input allowClear placeholder="全部" style={{ width: FILTER_WIDTHS.collector }} />
           </Form.Item>
-          <Form.Item name="asset_kind" style={{ marginBottom: 8 }}>
-            <Select options={ASSET_KIND_OPTIONS} style={{ width: 150 }} />
+          <Form.Item name="data_type" label="数据类型" style={FILTER_ITEM_STYLE}>
+            <Select
+              allowClear
+              placeholder="全部"
+              options={dataTypeOptions}
+              style={{ width: FILTER_WIDTHS.select }}
+            />
           </Form.Item>
-          <Form.Item style={{ marginBottom: 8 }}>
+          <Form.Item name="asset_kind" label="资产类型" style={FILTER_ITEM_STYLE}>
+            <Select
+              allowClear
+              placeholder="全部"
+              options={ASSET_KIND_OPTIONS}
+              style={{ width: FILTER_WIDTHS.select }}
+            />
+          </Form.Item>
+          <Form.Item style={{ ...FILTER_ITEM_STYLE, marginLeft: "auto", alignSelf: "flex-end" }}>
             <Space>
               <Button htmlType="submit" type="primary">
                 查询
@@ -809,7 +1009,7 @@ export default function SmartDataHubOverviewPage() {
               <Button
                 onClick={() => {
                   form.setFieldsValue(DEFAULT_FILTERS);
-                  setSelectedDeviceId(DEFAULT_FILTERS.device_id);
+                  syncFilterHint(DEFAULT_FILTERS);
                   loadAssets(DEFAULT_FILTERS);
                 }}
               >
@@ -819,12 +1019,16 @@ export default function SmartDataHubOverviewPage() {
           </Form.Item>
         </Form>
         <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
-          {selectedDeviceId
-            ? `当前设备筛选匹配 ${total} 条资产，表格最多展示 ${form.getFieldValue("limit") || DEFAULT_FILTERS.limit} 条。`
-            : `请选择设备查看对应数据资产；未选择时展示最近 ${form.getFieldValue("limit") || DEFAULT_FILTERS.limit} 条资产。`}
+          {selectedDeviceId || timeFiltered
+            ? `当前筛选匹配 ${total} 条资产，表格最多展示 ${form.getFieldValue("limit") || DEFAULT_FILTERS.limit} 条。`
+            : `请选择设备或入库时间查看对应数据资产；未选择时展示最近 ${form.getFieldValue("limit") || DEFAULT_FILTERS.limit} 条资产。`}
         </Text>
         <Table
           rowKey="row_key"
+          rowSelection={{
+            selectedRowKeys,
+            onChange: (keys) => setSelectedRowKeys(keys)
+          }}
           columns={columns}
           dataSource={assets}
           loading={assetsLoading}
@@ -854,7 +1058,7 @@ export default function SmartDataHubOverviewPage() {
                 {formatDataTypeLabel(selectedAsset.data_type)}
               </Descriptions.Item>
               <Descriptions.Item label="设备 ID">{selectedAsset.device_id || "--"}</Descriptions.Item>
-              <Descriptions.Item label="Collector ID">{selectedAsset.collector_id || "--"}</Descriptions.Item>
+              <Descriptions.Item label="采集器ID">{selectedAsset.collector_id || "--"}</Descriptions.Item>
               <Descriptions.Item label="文件数">{selectedAsset.file_count}</Descriptions.Item>
               <Descriptions.Item label="总大小">{formatBytes(selectedAsset.total_size)}</Descriptions.Item>
               <Descriptions.Item label="数据集">{selectedAsset.dataset_id || "--"}</Descriptions.Item>
