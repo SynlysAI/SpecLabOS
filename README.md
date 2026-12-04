@@ -73,16 +73,17 @@ SpecLabOS 当前也集成了 SmartDataHub 的数据接收能力，用于接收�
 ### 接口
 
 - 文件上传：`POST /api/data/ingest/files`
-- 资产列表：`GET /api/data/assets`
+- 资产列表：`GET /api/data/assets`（支持 `keyword`、`device_id`、`collector_id`、`data_type`、`asset_kind` 筛选，以及 `ingested_start`、`ingested_end` 入库时间范围筛选，取值为 ISO 8601 时间，含边界）
 - 资产文件列表：`GET /api/data/assets/{asset_id}/files`
 - 文件下载：`GET /api/data/files/{file_id}/download`
 - 资产下载：`GET /api/data/assets/{asset_id}/download`（资产下只有一个文件时直接返回原文件，多个文件打包 zip）
+- 资产批量下载：`POST /api/data/assets/batch-download`（请求体 `{"asset_ids": ["...", "..."]}`，把 1~500 个资产打包为一个 zip，每个资产占压缩包内一个顶层目录，重名资产目录会追加资产 ID 区分；任一资产不存在时整体返回 404）
 - 文件删除：`DELETE /api/data/files/{file_id}`
 - 资产删除：`DELETE /api/data/assets/{asset_id}`
 
 ### 下载与删除权限
 
-- 下载：登录用户均可下载资产和文件。
+- 下载：登录用户均可下载资产和文件；数据中心页面支持勾选多个资产批量打包下载，并支持按入库时间范围筛选资产。
 - 删除：管理员或对文件/资产所属设备有编辑（control）权限的用户可删除，为物理删除，删除后不可恢复；列表接口返回 `can_delete` 标记供前端控制按钮显隐。
 
 ### 存储结构

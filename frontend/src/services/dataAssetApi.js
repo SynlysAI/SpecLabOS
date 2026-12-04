@@ -29,7 +29,8 @@ export async function fetchDataDeviceStats() {
  * 获取 SmartDataHub 数据资产列表。
  *
  * Args:
- *     filters: 资产筛选条件。
+ *     filters: 资产筛选条件，含 keyword、device_id、collector_id、data_type、asset_kind、
+ *         limit，以及入库时间边界 ingested_start / ingested_end（ISO 8601 文本）。
  *
  * Returns:
  *     数据资产列表与匹配总数。
@@ -42,6 +43,8 @@ export async function fetchDataAssets(filters = {}) {
       collector_id: filters.collector_id || undefined,
       data_type: filters.data_type && filters.data_type !== "all" ? filters.data_type : undefined,
       asset_kind: filters.asset_kind && filters.asset_kind !== "all" ? filters.asset_kind : undefined,
+      ingested_start: filters.ingested_start || undefined,
+      ingested_end: filters.ingested_end || undefined,
       limit: filters.limit || 100
     }
   });
@@ -122,6 +125,48 @@ export async function downloadDataAssetZip(asset, zipName) {
     timeout: 0
   });
   saveBlobAsFile(response.data, zipName);
+}
+
+/**
+ * 把多个数据资产打包为一个 zip 并下载到本地。
+ *
+ * Args:
+ *     assetIds: 数据资产 ID 列表。
+ *     zipName: 保存使用的压缩包文件名。
+ */
+export async function downloadDataAssetsZip(assetIds, zipName) {
+  try {
+    const response = await http.post(
+      "/api/data/assets/batch-download",
+      { asset_ids: assetIds },
+      { responseType: "blob", timeout: 0 }
+    );
+    saveBlobAsFile(response.data, zipName);
+  } catch (error) {
+    throw await restoreJsonErrorBody(error);
+  }
+}
+
+/**
+ * 把二进制请求的错误体从 Blob 还原为 JSON。
+ *
+ * 按二进制方式请求时，后端返回的错误详情也是 Blob，还原后调用方才能读到 detail。
+ *
+ * Args:
+ *     error: 请求异常对象。
+ *
+ * Returns:
+ *     错误体已还原的同一个异常对象；错误体不是 JSON 时原样返回。
+ */
+async function restoreJsonErrorBody(error) {
+  const data = error?.response?.data;
+  if (!(data instanceof Blob)) return error;
+  try {
+    error.response.data = JSON.parse(await data.text());
+  } catch (parseError) {
+    console.warn("下载接口的错误体不是 JSON", parseError);
+  }
+  return error;
 }
 
 /**

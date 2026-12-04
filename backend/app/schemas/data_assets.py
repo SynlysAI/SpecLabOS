@@ -142,3 +142,9 @@ class DataIngestFileResponse(BaseModel):
     storage_key: str
     storage_uri: str
     upload_status: str = "completed"
+
+
+class DataAssetBatchDownloadRequest(BaseModel):
+    """数据资产批量下载请求。"""
+
+    asset_ids: list[str] = Field(min_length=1, max_length=500)

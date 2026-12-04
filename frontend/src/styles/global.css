@@ -359,6 +359,30 @@ a {
   width: 100%;
 }
 
+/* 数据中心筛选栏：字段名显示在控件上方，用小号浅色文字，保持工具栏的紧凑感。 */
+.ant-form.asset-filter-form .ant-form-item-label {
+  padding-bottom: 4px;
+}
+
+.ant-form.asset-filter-form .ant-form-item-label > label {
+  height: auto;
+  color: #595959;
+  font-size: 13px;
+}
+
+/* 数据中心入库时间筛选：范围选择只显示一个日历。
+   antd 的范围选择固定为左右两个面板，左侧只能往前翻月、右侧只能往后翻月；
+   这里隐藏右侧面板，并把左侧面板被隐藏的“下个月 / 下一年”按钮显示出来。
+   需要覆盖组件内联的隐藏样式，所以使用 !important。 */
+.ingested-range-picker-dropdown .ant-picker-panels > :nth-child(2) {
+  display: none !important;
+}
+
+.ingested-range-picker-dropdown .ant-picker-panels > :first-child .ant-picker-header-next-btn,
+.ingested-range-picker-dropdown .ant-picker-panels > :first-child .ant-picker-header-super-next-btn {
+  visibility: visible !important;
+}
+
 .device-log-layout {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);
