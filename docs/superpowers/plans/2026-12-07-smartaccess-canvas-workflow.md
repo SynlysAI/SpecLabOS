@@ -3380,7 +3380,7 @@ git commit -m "画布模型层：节点库定义与单链图模型" -m "- 节点
 cd /e/github_project/SpecLabOS/frontend && npm install @xyflow/react
 ```
 
-预期：`package.json` 的 `dependencies` 里出现 `"@xyflow/react"`，版本为 12.x。
+预期：`package.json` 的 `dependencies` 里出现 `"@xyflow/react"`，版本为安装时解析到的当前主版本（2026-12 为 13.x）。本任务用到的组件、hooks 与 props 在 12 与 13 中同名同形；若安装到的是更新的主版本，先核对这些名称在它的类型定义里仍然存在再继续。
 
 - [ ] **Step 2: 新建画布操作上下文**
 
