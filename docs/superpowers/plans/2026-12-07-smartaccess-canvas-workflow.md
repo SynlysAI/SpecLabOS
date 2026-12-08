@@ -2650,7 +2650,7 @@ import {
   NODE_META,
   createNodeData,
   isActionType,
-} from "./nodeLibrary";
+} from "./nodeLibrary.js";
 
 /** 从节点库拖拽时写入 dataTransfer 的类型标识。 */
 export const NODE_MIME = "application/smartaccess-node";
