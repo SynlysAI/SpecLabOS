@@ -50,7 +50,7 @@
   - `GET /api/smartaccess/devices/{device_id}` 返回上述字段加 `anchors`，不存在时 404
   - `SmartAccessDeviceRepository.get_device(device_id) -> dict | None`（任务 3 使用）
 
-- [ ] **Step 1: 建分支并提交设计与计划文档**
+- [x] **Step 1: 建分支并提交设计与计划文档**
 
 在仓库根目录执行：
 
@@ -62,7 +62,7 @@ git commit -m "文档：SmartAccess 画布编排设计 spec 与实施计划" -m 
 - 新增实施计划"
 ```
 
-- [ ] **Step 2: 写失败的测试**
+- [x] **Step 2: 写失败的测试**
 
 在 `backend/tests/test_smartaccess_routes.py` 末尾追加：
 
@@ -118,7 +118,7 @@ def test_sync_device_stores_anchors_and_legacy_sync_keeps_them(
     assert missing.status_code == 404
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_smartaccess_routes.py::test_sync_device_stores_anchors_and_legacy_sync_keeps_them -q
@@ -126,7 +126,7 @@ cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytes
 
 预期：FAIL。断言 `first.json()["anchors_revision"] == "sha256:abc"` 失败（响应里没有该字段），或 404。
 
-- [ ] **Step 4: 扩展设备同步请求模型并新增设备响应模型**
+- [x] **Step 4: 扩展设备同步请求模型并新增设备响应模型**
 
 在 `backend/app/schemas/smartaccess.py` 中，把 `SmartAccessDeviceSyncRequest` 替换为下面的内容，并紧跟着新增三个模型（放在 `SmartAccessDeviceImageResponse` 之前）：
 
@@ -168,7 +168,7 @@ class SmartAccessDeviceDetailResponse(SmartAccessDeviceItem):
     anchors: dict[str, Any] | None = None
 ```
 
-- [ ] **Step 5: 扩展设备仓库**
+- [x] **Step 5: 扩展设备仓库**
 
 把 `backend/app/repositories/smartaccess_device_repository.py` 里的 `upsert_device` 整个方法替换为下面两个方法（`get_device` 放在 `upsert_device` 之后、`list_devices` 之前）：
 
@@ -225,7 +225,7 @@ class SmartAccessDeviceDetailResponse(SmartAccessDeviceItem):
         return self._devices.find_one({"device_id": device_id})
 ```
 
-- [ ] **Step 6: 更新同步路由并新增两个读接口**
+- [x] **Step 6: 更新同步路由并新增两个读接口**
 
 在 `backend/app/api/routes/smartaccess.py` 顶部的 schema 导入列表里加入三个名字（按字母序插在 `SmartAccessDeviceImageResponse` 前面）：
 
@@ -275,7 +275,7 @@ def get_device(device_id: str) -> SmartAccessDeviceDetailResponse:
     return SmartAccessDeviceDetailResponse.model_validate(record)
 ```
 
-- [ ] **Step 7: 运行测试，确认通过**
+- [x] **Step 7: 运行测试，确认通过**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_smartaccess_routes.py -q
@@ -283,7 +283,7 @@ cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytes
 
 预期：全部 PASS（原有用例不受影响）。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 cd /e/github_project/SpecLabOS && git add backend/app/schemas/smartaccess.py backend/app/repositories/smartaccess_device_repository.py backend/app/api/routes/smartaccess.py backend/tests/test_smartaccess_routes.py
@@ -311,7 +311,7 @@ git commit -m "设备同步支持锚点配置" -m "- 设备同步请求新增 an
   - `next_version(version: str) -> str`
   - `TEMPLATE_ID_PATTERN`、`TEMPLATE_VERSION_PATTERN`（任务 3 的保存接口使用）
 
-- [ ] **Step 1: 新建画布 Schema**
+- [x] **Step 1: 新建画布 Schema**
 
 创建 `backend/app/schemas/smartaccess_canvas.py`：
 
@@ -404,7 +404,7 @@ class CanvasSaveRequest(BaseModel):
     graph: CanvasGraph
 ```
 
-- [ ] **Step 2: 写失败的测试**
+- [x] **Step 2: 写失败的测试**
 
 创建 `backend/tests/test_smartaccess_canvas_service.py`：
 
@@ -736,7 +736,7 @@ def test_next_version(version: str, expected: str) -> None:
     assert next_version(version) == expected
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_smartaccess_canvas_service.py -q
@@ -744,7 +744,7 @@ cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytes
 
 预期：收集阶段报 `ModuleNotFoundError: No module named 'app.services.smartaccess_canvas_service'`。
 
-- [ ] **Step 4: 实现校验与转换**
+- [x] **Step 4: 实现校验与转换**
 
 创建 `backend/app/services/smartaccess_canvas_service.py`：
 
@@ -1127,7 +1127,7 @@ def _to_number(value: Any, default: float) -> float:
         return default
 ```
 
-- [ ] **Step 5: 运行测试，确认通过**
+- [x] **Step 5: 运行测试，确认通过**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_smartaccess_canvas_service.py -q
@@ -1135,7 +1135,7 @@ cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytes
 
 预期：全部 PASS。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd /e/github_project/SpecLabOS && git add backend/app/schemas/smartaccess_canvas.py backend/app/services/smartaccess_canvas_service.py backend/tests/test_smartaccess_canvas_service.py
@@ -1170,7 +1170,7 @@ git commit -m "画布编排：单链判定、校验与工作流转换" -m "- 新
   - `SmartAccessRepository.insert_template(record) -> dict`
   - `run.requested` 消息多 `expires_at`
 
-- [ ] **Step 1: 写失败的路由测试**
+- [x] **Step 1: 写失败的路由测试**
 
 在 `backend/tests/test_smartaccess_routes.py` 顶部的导入区补三行：
 
@@ -1459,7 +1459,7 @@ def test_canvas_save_rejects_unsafe_identifiers(
     assert client.get("/api/smartaccess/templates").json()["items"] == []
 ```
 
-- [ ] **Step 2: 写失败的服务测试**
+- [x] **Step 2: 写失败的服务测试**
 
 在 `backend/tests/test_smartaccess_service.py` 顶部导入区补两行：
 
@@ -1529,7 +1529,7 @@ def test_create_run_message_carries_expiry_and_run_carries_template_source(
     assert service.list_runs()[0]["template_source"] == "web"
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_smartaccess_routes.py tests/test_smartaccess_service.py -q
@@ -1537,7 +1537,7 @@ cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytes
 
 预期：新增用例 FAIL（`insert_template` 不存在、`/api/smartaccess/canvas/*` 404、`expires_at` 缺失），原有用例 PASS。
 
-- [ ] **Step 4: 扩展模板与运行的数据模型**
+- [x] **Step 4: 扩展模板与运行的数据模型**
 
 在 `backend/app/schemas/smartaccess.py` 中做三处修改。
 
@@ -1583,7 +1583,7 @@ class SmartAccessTemplateDetailResponse(SmartAccessTemplateItem):
     template_source: str = "smartaccess"
 ```
 
-- [ ] **Step 5: 扩展模板仓储**
+- [x] **Step 5: 扩展模板仓储**
 
 在 `backend/app/repositories/smartaccess_repository.py` 的 `SmartAccessRunNotFoundError` 之后新增：
 
@@ -1661,7 +1661,7 @@ class SmartAccessTemplateVersionExists(Exception):
             "template_source": template.get("source") or "smartaccess",
 ```
 
-- [ ] **Step 6: 扩展 SmartAccess 服务**
+- [x] **Step 6: 扩展 SmartAccess 服务**
 
 在 `backend/app/services/smartaccess_service.py` 做以下修改。
 
@@ -1825,7 +1825,7 @@ from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepo
         return moment.isoformat()
 ```
 
-- [ ] **Step 7: 追加画布服务类**
+- [x] **Step 7: 追加画布服务类**
 
 把 `backend/app/services/smartaccess_canvas_service.py` 顶部的导入区替换为：
 
@@ -1945,7 +1945,7 @@ class SmartAccessCanvasService:
             ) from exc
 ```
 
-- [ ] **Step 8: 新增画布路由**
+- [x] **Step 8: 新增画布路由**
 
 创建 `backend/app/api/routes/smartaccess_canvas.py`：
 
@@ -1999,7 +1999,7 @@ def save_canvas(
     return SmartAccessTemplateDetailResponse.model_validate(record)
 ```
 
-- [ ] **Step 9: 模板列表接口加来源过滤**
+- [x] **Step 9: 模板列表接口加来源过滤**
 
 把 `backend/app/api/routes/smartaccess.py` 里的 `list_templates` 替换为：
 
@@ -2025,7 +2025,7 @@ def list_templates(
     )
 ```
 
-- [ ] **Step 10: 装配与挂载**
+- [x] **Step 10: 装配与挂载**
 
 在 `backend/app/runtime.py` 做两处修改。`get_smartaccess_service` 改为：
 
@@ -2071,7 +2071,7 @@ from app.services.smartaccess_canvas_service import SmartAccessCanvasService
     application.include_router(smartaccess_canvas.router)
 ```
 
-- [ ] **Step 11: 运行全部后端测试，确认通过**
+- [x] **Step 11: 运行全部后端测试，确认通过**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q
@@ -2079,7 +2079,7 @@ cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytes
 
 预期：全部 PASS。
 
-- [ ] **Step 12: 提交**
+- [x] **Step 12: 提交**
 
 ```bash
 cd /e/github_project/SpecLabOS && git add backend/app backend/tests
@@ -2107,7 +2107,7 @@ git commit -m "画布编排：校验与保存接口、模板来源与待复核�
   - `saveSmartAccessCanvasTemplate({template_id, template_version, device_id, name, remark, graph}) -> Promise<模板详情>`
   - 画板路由约定：`/smartaccess-canvas/new`；`/smartaccess-canvas/:templateId/:version/:mode`，`mode` 取 `edit` 或 `view`；查询参数 `source_device_id`，另存时加 `copy=1`
 
-- [ ] **Step 1: 模板列表接口支持按来源过滤**
+- [x] **Step 1: 模板列表接口支持按来源过滤**
 
 把 `frontend/src/services/smartaccessApi.js` 里 `fetchSmartAccessTemplates` 的 `params` 替换为：
 
@@ -2120,7 +2120,7 @@ git commit -m "画布编排：校验与保存接口、模板来源与待复核�
     },
 ```
 
-- [ ] **Step 2: 新增画布接口封装**
+- [x] **Step 2: 新增画布接口封装**
 
 创建 `frontend/src/services/smartaccessCanvasApi.js`：
 
@@ -2191,7 +2191,7 @@ export async function saveSmartAccessCanvasTemplate(payload) {
 }
 ```
 
-- [ ] **Step 3: 改造模板页**
+- [x] **Step 3: 改造模板页**
 
 对 `frontend/src/pages/SmartAccessTemplatesPage.jsx` 做以下修改。
 
@@ -2458,7 +2458,7 @@ const SOURCE_LABELS = { web: "云端创建", smartaccess: "站端发布" };
             <Descriptions.Item label="备注">{detail?.remark || "--"}</Descriptions.Item>
 ```
 
-- [ ] **Step 4: 构建确认语法正确**
+- [x] **Step 4: 构建确认语法正确**
 
 ```bash
 cd /e/github_project/SpecLabOS/frontend && npm run build
@@ -2466,7 +2466,7 @@ cd /e/github_project/SpecLabOS/frontend && npm run build
 
 预期：构建成功，无报错。
 
-- [ ] **Step 5: 手工检查模板页**
+- [ ] **Step 5: 手工检查模板页**（已按裁决并入 Task 8 的走查，未在本任务执行）
 
 启动后端（`cd backend && conda run -n SpecLabOS python main.py`）与前端开发服务器（`cd frontend && npm run dev`），用 playwright-cli 打开 `http://127.0.0.1:5173`，登录后进入「工作流中心 → SmartAccess 模板」，确认：
 
@@ -2474,7 +2474,7 @@ cd /e/github_project/SpecLabOS/frontend && npm run build
 - 站端发布的模板行显示「站端发布」，操作里有查看、另存、下发、删除。
 - 点「新建工作流」跳到 `/smartaccess-canvas/new`（此时页面还不存在，显示空白或 404 属预期，任务 7 补上）。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd /e/github_project/SpecLabOS && git add frontend/src/services/smartaccessApi.js frontend/src/services/smartaccessCanvasApi.js frontend/src/pages/SmartAccessTemplatesPage.jsx
@@ -2499,7 +2499,7 @@ git commit -m "SmartAccess 模板页支持来源区分与新建入口" -m "- 列
   - `canvasModel.js`：`NODE_MIME`、`LAYOUT_GAP`、`nextNodeId()`、`buildInitialFlow()`、`chainOrder(nodes, edges) -> {order, error}`、`canConnect(nodes, edges, connection) -> {ok, reason}`、`applyConnection(edges, connection)`、`insertNodeAtEnd(nodes, edges, type, position) -> {nodes, edges}`、`removeNode(nodes, edges, nodeId) -> {nodes, edges}`、`applyDeletion(nodes, edges, deletion) -> {nodes, edges}`、`autoLayout(nodes, edges) -> nodes`、`applySeq(nodes, edges) -> nodes`、`serializeGraph(deviceId, nodes, edges)`、`graphToFlow(graph) -> {nodes, edges}`、`deviceViews(anchors) -> string[]`、`anchorsForView(anchors, viewId) -> object[]`、`localValidate(nodes, edges, anchors) -> issues[]`、`workflowToGraph(workflow) -> {nodes, edges, unsupported}`
   - 画布运行时的节点形状与持久化形状一致：`{id, type, position: {x, y}, data}`；起止节点带 `deletable: false`；`data.seq` 是执行序号（仅运行时）
 
-- [ ] **Step 1: 新建节点库定义**
+- [x] **Step 1: 新建节点库定义**
 
 创建 `frontend/src/components/smartaccessCanvas/nodeLibrary.js`：
 
@@ -2640,7 +2640,7 @@ export function summarizeNode(type, data = {}) {
 }
 ```
 
-- [ ] **Step 2: 新建画布模型**
+- [x] **Step 2: 新建画布模型**
 
 创建 `frontend/src/components/smartaccessCanvas/canvasModel.js`。注意它导入 `nodeLibrary` 时带 `.js` 扩展名：Step 3 要用 Node 原生 ESM 直接加载这个文件，Node 不解析无扩展名的相对导入；其余 JSX 文件由 Vite 打包，沿用仓库现有的无扩展名写法。
 
@@ -3301,7 +3301,7 @@ function stepToNodeData(step) {
 }
 ```
 
-- [ ] **Step 3: 用 Node 运行验证脚本（经标准输入，不落盘）**
+- [x] **Step 3: 用 Node 运行验证脚本（经标准输入，不落盘）**
 
 本机 Node 24 默认支持对 `.js` 的 ESM 语法探测，标准输入模块里的相对导入按当前目录解析，所以脚本不需要写成文件。在 `frontend/` 目录下执行：
 
@@ -3421,7 +3421,7 @@ EOF
 
 预期：最后一行输出 `canvasModel 校验通过`。Node 会对没有声明模块类型的 `.js` 打印一条 `MODULE_TYPELESS_PACKAGE_JSON` 警告，属正常，不要为了消除它去改 `package.json`。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 cd /e/github_project/SpecLabOS && git add frontend/src/components/smartaccessCanvas/nodeLibrary.js frontend/src/components/smartaccessCanvas/canvasModel.js
@@ -3451,7 +3451,7 @@ git commit -m "画布模型层：节点库定义与单链图模型" -m "- 节点
   - `CanvasEditor`（默认导出），props：`deviceId`、`initialGraph`（为空时新建）、`readOnly`、`anchors`、`issues`、`onChange(graph)`；`ref` 暴露 `{ addNode(type), autoLayout(), fitView(options), focusNode(nodeId) }`
   - `NodePalette`，props：`onAdd(type)`、`onDragStart(event, type)`
 
-- [ ] **Step 1: 安装 React Flow**
+- [x] **Step 1: 安装 React Flow**
 
 ```bash
 cd /e/github_project/SpecLabOS/frontend && npm install @xyflow/react
@@ -3459,7 +3459,7 @@ cd /e/github_project/SpecLabOS/frontend && npm install @xyflow/react
 
 预期：`package.json` 的 `dependencies` 里出现 `"@xyflow/react"`，版本为安装时解析到的当前主版本（2026-12 为 13.x）。本任务用到的组件、hooks 与 props 在 12 与 13 中同名同形；若安装到的是更新的主版本，先核对这些名称在它的类型定义里仍然存在再继续。
 
-- [ ] **Step 2: 新建画布操作上下文**
+- [x] **Step 2: 新建画布操作上下文**
 
 创建 `frontend/src/components/smartaccessCanvas/canvasContext.js`：
 
@@ -3480,7 +3480,7 @@ export function useCanvasActions() {
 }
 ```
 
-- [ ] **Step 3: 新建递增规则弹窗**
+- [x] **Step 3: 新建递增规则弹窗**
 
 创建 `frontend/src/components/smartaccessCanvas/IncrementRuleDialog.jsx`：
 
@@ -3579,7 +3579,7 @@ export default function IncrementRuleDialog({ open, initialValue, onCancel, onOk
 }
 ```
 
-- [ ] **Step 4: 新建节点表单**
+- [x] **Step 4: 新建节点表单**
 
 创建 `frontend/src/components/smartaccessCanvas/StepNodeForm.jsx`：
 
@@ -3817,7 +3817,7 @@ function Field({ label, children }) {
 }
 ```
 
-- [ ] **Step 5: 新建节点卡片**
+- [x] **Step 5: 新建节点卡片**
 
 创建 `frontend/src/components/smartaccessCanvas/StepNode.jsx`：
 
@@ -3903,7 +3903,7 @@ export default function StepNode({ id, type, data, selected }) {
 }
 ```
 
-- [ ] **Step 6: 新建节点库面板**
+- [x] **Step 6: 新建节点库面板**
 
 创建 `frontend/src/components/smartaccessCanvas/NodePalette.jsx`：
 
@@ -3950,7 +3950,7 @@ export default function NodePalette({ onAdd, onDragStart }) {
 }
 ```
 
-- [ ] **Step 7: 新建画布编辑器**
+- [x] **Step 7: 新建画布编辑器**
 
 创建 `frontend/src/components/smartaccessCanvas/CanvasEditor.jsx`：
 
@@ -4215,7 +4215,7 @@ const CanvasEditor = forwardRef(function CanvasEditor(props, ref) {
 export default CanvasEditor;
 ```
 
-- [ ] **Step 8: 新建画布样式**
+- [x] **Step 8: 新建画布样式**
 
 创建 `frontend/src/styles/smartaccess-canvas.css`：
 
@@ -4498,7 +4498,7 @@ export default CanvasEditor;
 }
 ```
 
-- [ ] **Step 9: 构建确认**
+- [x] **Step 9: 构建确认**
 
 ```bash
 cd /e/github_project/SpecLabOS/frontend && npm run build
@@ -4506,7 +4506,7 @@ cd /e/github_project/SpecLabOS/frontend && npm run build
 
 预期：构建成功。
 
-- [ ] **Step 10: 提交**
+- [x] **Step 10: 提交**
 
 ```bash
 cd /e/github_project/SpecLabOS && git add frontend/package.json frontend/package-lock.json frontend/src/components/smartaccessCanvas frontend/src/styles/smartaccess-canvas.css
@@ -4532,7 +4532,7 @@ git commit -m "画布组件：React Flow 编辑器、节点卡片与节点内表
   - 路由 `/smartaccess-canvas/:templateId/:version?/:mode?`（`templateId` 为 `new` 表示新建；`mode` 取 `edit` 或 `view`，缺省为 `view`）
   - `SmartAccessCanvasPage`（默认导出）
 
-- [ ] **Step 1: 新建选设备弹窗**
+- [x] **Step 1: 新建选设备弹窗**
 
 创建 `frontend/src/components/smartaccessCanvas/DevicePicker.jsx`：
 
@@ -4665,7 +4665,7 @@ export default function DevicePicker({ open, onCancel, onConfirm }) {
 }
 ```
 
-- [ ] **Step 2: 新建保存弹窗**
+- [x] **Step 2: 新建保存弹窗**
 
 创建 `frontend/src/components/smartaccessCanvas/SaveTemplateDialog.jsx`：
 
@@ -4687,7 +4687,7 @@ const TEMPLATE_VERSION_PATTERN = /^[A-Za-z0-9_.\-]{1,32}$/;
  */
 function slugify(name) {
   const cleaned = String(name || "")
-    .replace(/[^\p{L}\p{N}\_-]/gu, "-")
+    .replace(/[^\p{L}\p{N}_-]/gu, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
   return cleaned.slice(0, 64) || `workflow-${Date.now()}`;
@@ -4814,7 +4814,7 @@ export default function SaveTemplateDialog({
 }
 ```
 
-- [ ] **Step 3: 新建画板页**
+- [x] **Step 3: 新建画板页**
 
 创建 `frontend/src/pages/SmartAccessCanvasPage.jsx`：
 
@@ -5290,7 +5290,7 @@ export default function SmartAccessCanvasPage() {
 }
 ```
 
-- [ ] **Step 4: 路由接入全屏画板**
+- [x] **Step 4: 路由接入全屏画板**
 
 修改 `frontend/src/router.jsx`。
 
@@ -5355,7 +5355,7 @@ function ProtectedShell() {
   },
 ```
 
-- [ ] **Step 5: 构建**
+- [x] **Step 5: 构建**
 
 ```bash
 cd /e/github_project/SpecLabOS/frontend && npm run build
@@ -5363,7 +5363,7 @@ cd /e/github_project/SpecLabOS/frontend && npm run build
 
 预期：构建成功。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd /e/github_project/SpecLabOS && git add frontend/src/components/smartaccessCanvas/DevicePicker.jsx frontend/src/components/smartaccessCanvas/SaveTemplateDialog.jsx frontend/src/pages/SmartAccessCanvasPage.jsx frontend/src/router.jsx frontend/src/styles/smartaccess-canvas.css
@@ -5384,7 +5384,7 @@ git commit -m "画板页：选设备、编排、校验、保存与只读查看" 
 - Consumes: 任务 1 到 7 的全部功能
 - Produces: 走查结论（SmartAccess 侧计划的本机联调依赖这里的结论）
 
-- [ ] **Step 1: 启动服务并准备数据**
+- [x] **Step 1: 启动服务并准备数据**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python main.py
@@ -5406,7 +5406,7 @@ EOF
 
 `SPECLABOS_API_KEY` 取本机 `.env` 里的静态令牌（与 SmartAccess 站端用的同一个）。鉴权关闭的本地环境可以不带 `Authorization` 头。
 
-- [ ] **Step 2: 走查新建与保存**
+- [x] **Step 2: 走查新建与保存**
 
 用 playwright-cli 打开 `http://127.0.0.1:5173` 并登录，逐项确认：
 
@@ -5423,7 +5423,7 @@ EOF
 - 点「自动布局」「适配画布」正常。
 - 点「保存」→ 填名称「走查流程」，模板 ID 自动生成 → 保存成功，地址栏变为该版本的 `edit` 地址，顶栏出现版本徽标。
 
-- [ ] **Step 3: 走查列表、下发与只读**
+- [x] **Step 3: 走查列表、下发与只读**
 
 - 返回模板列表：新模板「来源」为「云端创建」，操作里有编辑、下发、删除。
 - 点「下发」：抽屉里默认执行端为 `pc-workstation`；发起运行后，`GET /api/smartaccess/runs` 最新一条的 `template_source` 为 `web`。
@@ -5432,11 +5432,11 @@ EOF
 - 用接口把设备重新同步一次并把 `anchors_revision` 改成 `sha256:walkthrough-2`：列表里该模板出现「待复核」。
 - 对一条站端发布的模板点「查看」：只读画板按步骤铺成一行，表单不可改，顶栏只有「另存为云端副本」；点它进入编辑态，保存后生成一条云端模板。
 
-- [ ] **Step 4: 走查控制台**
+- [x] **Step 4: 走查控制台**
 
 playwright-cli 的 `console` 里没有报错；画布内表单输入时画布不跟着拖动或缩放。
 
-- [ ] **Step 5: 回归全量后端测试**
+- [x] **Step 5: 回归全量后端测试**
 
 ```bash
 cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q
@@ -5444,7 +5444,7 @@ cd /e/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytes
 
 预期：全部 PASS。
 
-- [ ] **Step 6: 勾选计划并提交**
+- [x] **Step 6: 勾选计划并提交**
 
 把本计划里已完成的步骤勾选为 `- [x]`，然后：
 
