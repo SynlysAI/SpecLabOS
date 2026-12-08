@@ -1,23 +1,30 @@
 """SmartAccess 路由测试。"""
 
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import mongomock
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.routes import smartaccess
 from app.core import auth as auth_module
 from app.core.config import get_settings
+from app.repositories.data_asset_repository import DataAssetRepository
 from app.repositories.device_permission_repository import (
     DevicePermissionRepository,
 )
 from app.repositories.identity_repository import UserRepository
+from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepository
 from app.repositories.smartaccess_image_repository import (
     SmartAccessImageRepository,
 )
+from app.repositories.smartaccess_repository import SmartAccessRepository
 from app.schemas.smartaccess import SmartAccessTemplatePublishRequest
 from app.services.device_permission_service import DevicePermissionService
 from app.services.smartaccess_image_service import SmartAccessImageService
+from app.services.smartaccess_service import SmartAccessService
 from main import app
 
 
@@ -481,3 +488,458 @@ def test_upload_device_image_route_stores_image(
     assert data["image_url"].startswith("/api/device-images/smartaccess-device-")
     assert "?v=" in data["image_url"]
     assert list(tmp_path.glob("smartaccess-device-*.png"))
+
+
+def test_sync_device_stores_anchors_and_legacy_sync_keeps_them(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """带锚点的同步写入锚点；旧版站端不带锚点的同步不覆盖；中文设备 ID 可读。"""
+    monkeypatch.setattr(smartaccess, "get_database", lambda: fake_database)
+    client = TestClient(app)
+    device_id = "氟基-2236实验室-元能极片电阻仪-01"
+    anchors = {
+        "profile_id": device_id,
+        "views": [{"view_id": "main", "anchors": [{"id": "开始按钮"}]}],
+    }
+
+    first = client.post(
+        "/api/smartaccess/devices/sync",
+        json={
+            "device_id": device_id,
+            "node_id": "pc-workstation",
+            "name": "电阻仪",
+            "window_title": "电阻仪",
+            "published_by": "xiaoxu",
+            "anchors_revision": "sha256:abc",
+            "anchors": anchors,
+        },
+    )
+    assert first.status_code == 200
+    assert first.json()["anchors_revision"] == "sha256:abc"
+    assert first.json()["anchors"] == anchors
+    assert first.json()["anchors_updated_at"]
+
+    legacy = client.post(
+        "/api/smartaccess/devices/sync",
+        json={"device_id": device_id, "node_id": "pc-workstation"},
+    )
+    assert legacy.status_code == 200
+    assert "anchors" not in legacy.json()
+
+    detail = client.get(f"/api/smartaccess/devices/{device_id}")
+    assert detail.status_code == 200
+    assert detail.json()["anchors"] == anchors
+    assert detail.json()["anchors_revision"] == "sha256:abc"
+    assert detail.json()["anchors_updated_at"]
+
+    listing = client.get("/api/smartaccess/devices")
+    assert listing.status_code == 200
+    assert [item["device_id"] for item in listing.json()["items"]] == [device_id]
+
+    missing = client.get("/api/smartaccess/devices/不存在的设备")
+    assert missing.status_code == 404
+
+
+class _RecordingPublisher:
+    """记录下发消息的测试发布器。"""
+
+    def __init__(self) -> None:
+        """初始化消息列表。"""
+        self.messages = []
+
+    def publish_run_requested(self, payload: dict) -> None:
+        """记录运行请求消息。
+
+        Args:
+            payload: 运行请求消息。
+        """
+        self.messages.append(payload)
+
+
+def _canvas_graph() -> dict:
+    """构造一条含一个单击节点的画布。"""
+    return {
+        "format": "sa-canvas/v1",
+        "device_id": "dev-1",
+        "nodes": [
+            {"id": "n1", "type": "start", "position": {"x": 0, "y": 0}},
+            {
+                "id": "n2",
+                "type": "click",
+                "position": {"x": 300, "y": 0},
+                "data": {
+                    "viewId": "main",
+                    "anchorId": "开始按钮",
+                    "waitSeconds": 1,
+                    "requiresConfirmation": False,
+                },
+            },
+            {"id": "n3", "type": "end", "position": {"x": 600, "y": 0}},
+        ],
+        "edges": [
+            {"id": "e1", "source": "n1", "target": "n2"},
+            {"id": "e2", "source": "n2", "target": "n3"},
+        ],
+    }
+
+
+def _sync_device(client: TestClient, anchors_revision: str = "sha256:a") -> None:
+    """同步一台带锚点配置的设备。"""
+    response = client.post(
+        "/api/smartaccess/devices/sync",
+        json={
+            "device_id": "dev-1",
+            "node_id": "pc-workstation",
+            "name": "设备一",
+            "anchors_revision": anchors_revision,
+            "anchors": {
+                "profile_id": "dev-1",
+                "views": [{"view_id": "main", "anchors": [{"id": "开始按钮"}]}],
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
+def _install_canvas_and_template_services(
+    fake_database,
+    monkeypatch,
+) -> _RecordingPublisher:
+    """让画布与模板接口都使用测试数据库。
+
+    Args:
+        fake_database: mongomock 测试数据库。
+        monkeypatch: pytest monkeypatch 夹具。
+
+    Returns:
+        记录下发消息的发布器。
+    """
+    from app.api.routes import smartaccess_canvas
+    from app.services.smartaccess_canvas_service import SmartAccessCanvasService
+
+    canvas_service = SmartAccessCanvasService(
+        template_repository=SmartAccessRepository(fake_database),
+        device_repository=SmartAccessDeviceRepository(fake_database),
+    )
+    monkeypatch.setattr(
+        smartaccess_canvas,
+        "get_smartaccess_canvas_service",
+        lambda: canvas_service,
+    )
+    publisher = _RecordingPublisher()
+    template_service = SmartAccessService(
+        repository=SmartAccessRepository(fake_database),
+        publisher=publisher,
+        data_repository=DataAssetRepository(fake_database),
+        device_repository=SmartAccessDeviceRepository(fake_database),
+    )
+    monkeypatch.setattr(smartaccess, "get_smartaccess_service", lambda: template_service)
+    monkeypatch.setattr(smartaccess, "get_database", lambda: fake_database)
+    return publisher
+
+
+def test_canvas_validate_reports_anchor_issues(fake_database, monkeypatch) -> None:
+    """校验接口按设备锚点报告问题，且不落库。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+
+    ok = client.post(
+        "/api/smartaccess/canvas/validate",
+        json={"device_id": "dev-1", "graph": _canvas_graph()},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["ok"] is True
+
+    broken = _canvas_graph()
+    broken["nodes"][1]["data"]["anchorId"] = "不存在的锚点"
+    bad = client.post(
+        "/api/smartaccess/canvas/validate",
+        json={"device_id": "dev-1", "graph": broken},
+    )
+    assert bad.status_code == 200
+    assert bad.json()["ok"] is False
+    assert bad.json()["issues"][0]["node_id"] == "n2"
+    assert bad.json()["issues"][0]["field"] == "anchorId"
+    assert client.get("/api/smartaccess/templates").json()["items"] == []
+
+
+def test_canvas_save_creates_web_template_and_dispatch_uses_it(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """保存云端模板后来源为 web 并带布局；版本冲突返回 409；下发沿用 create_run。"""
+    publisher = _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    save_payload = {
+        "template_id": "wf_画布测试",
+        "template_version": "1.0.0",
+        "device_id": "dev-1",
+        "name": "画布测试",
+        "remark": "首版",
+        "graph": _canvas_graph(),
+    }
+
+    saved = client.post("/api/smartaccess/canvas/save", json=save_payload)
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["source"] == "web"
+    assert body["remark"] == "首版"
+    assert body["stale"] is False
+    assert body["source_device_id"] == "pc-workstation"
+    assert body["anchor_profile"] == "dev-1"
+    assert body["layout"]["format"] == "sa-canvas/v1"
+    assert body["workflow"]["steps"] == [
+        {
+            "id": "step_1",
+            "action": "click",
+            "anchor_id": "开始按钮",
+            "view_id": "main",
+            "requires_confirmation": False,
+            "wait_seconds": 1.0,
+        }
+    ]
+
+    conflict = client.post("/api/smartaccess/canvas/save", json=save_payload)
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["next_version"] == "1.0.1"
+
+    listed = client.get(
+        "/api/smartaccess/templates", params={"source": "web"}
+    ).json()["items"]
+    assert [item["template_id"] for item in listed] == ["wf_画布测试"]
+    assert listed[0]["source"] == "web"
+    assert "layout" not in listed[0]
+
+    detail = client.get(
+        f"/api/smartaccess/templates/{quote('wf_画布测试')}/versions/1.0.0",
+        params={"source_device_id": "pc-workstation"},
+    ).json()
+    assert detail["layout"]["nodes"][1]["type"] == "click"
+
+    created = client.post(
+        "/api/smartaccess/runs",
+        json={
+            "template_id": "wf_画布测试",
+            "template_version": "1.0.0",
+            "smartaccess_node_id": "pc-workstation",
+            "target_device_id": "dev-1",
+            "requested_by": "web",
+        },
+    )
+    assert created.status_code == 200, created.text
+    message = publisher.messages[-1]
+    assert message["type"] == "run.requested"
+    assert message["workflow"] == body["workflow"]
+    expires_at = datetime.fromisoformat(message["expires_at"])
+    assert expires_at.tzinfo is not None
+    assert (
+        timedelta(0)
+        < expires_at - datetime.now(timezone.utc)
+        <= timedelta(seconds=1805)
+    )
+    assert client.get("/api/smartaccess/runs").json()["items"][0][
+        "template_source"
+    ] == "web"
+
+
+def test_canvas_template_marked_stale_after_device_republish(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """设备锚点版本变化后，引用旧版本的云端模板标为待复核。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_待复核",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": _canvas_graph(),
+        },
+    )
+
+    _sync_device(client, anchors_revision="sha256:b")
+    items = client.get("/api/smartaccess/templates").json()["items"]
+    assert items[0]["stale"] is True
+
+
+@pytest.mark.parametrize(
+    ("template_id", "template_version"),
+    [
+        ("../evil", "1.0.0"),
+        ("a/b", "1.0.0"),
+        ("a\\b", "1.0.0"),
+        ("wf", "1 0"),
+        ("w", "1.0.0"),
+        ("ab\n", "1.0.0"),
+        ("ok", ".."),
+        ("ok", "."),
+        ("ok.", "1.0.0"),
+        ("new", "1.0.0"),
+    ],
+)
+def test_canvas_save_rejects_unsafe_identifiers(
+    fake_database,
+    fake_smartaccess_service,
+    monkeypatch,
+    template_id: str,
+    template_version: str,
+) -> None:
+    """模板 ID 或版本不合法时返回 400，且不落库。"""
+    from app.api.routes import smartaccess_canvas
+    from app.services.smartaccess_canvas_service import SmartAccessCanvasService
+
+    canvas_service = SmartAccessCanvasService(
+        template_repository=SmartAccessRepository(fake_database),
+        device_repository=SmartAccessDeviceRepository(fake_database),
+    )
+    monkeypatch.setattr(
+        smartaccess_canvas, "get_smartaccess_canvas_service", lambda: canvas_service
+    )
+    monkeypatch.setattr(smartaccess, "get_database", lambda: fake_database)
+    client = TestClient(app)
+    _sync_device(client)
+
+    response = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": template_id,
+            "template_version": template_version,
+            "device_id": "dev-1",
+            "graph": _canvas_graph(),
+        },
+    )
+    assert response.status_code == 400
+    assert client.get("/api/smartaccess/templates").json()["items"] == []
+
+
+def test_canvas_save_rejects_graph_of_another_device(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """画布 JSON 的 device_id 与请求的 device_id 不一致时返回 400，且不落库。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    graph = _canvas_graph()
+    graph["device_id"] = "dev-other"
+
+    response = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_mismatch",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": graph,
+        },
+    )
+
+    assert response.status_code == 400
+    assert client.get("/api/smartaccess/templates").json()["items"] == []
+
+
+def test_canvas_save_returns_422_for_anchor_issues(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """校验不通过时保存返回 422，detail 是问题列表，且不落库。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    broken = _canvas_graph()
+    broken["nodes"][1]["data"]["anchorId"] = "不存在的锚点"
+
+    response = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_bad_anchor",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": broken,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["field"] == "anchorId"
+    assert client.get("/api/smartaccess/templates").json()["items"] == []
+
+
+def test_canvas_save_requires_device_control_permission(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """用户令牌没有该设备的 control 权限时，保存云端模板返回 403，且不落库。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    context = _install_auth_user(monkeypatch, "u_nobody", "nobody")
+
+    response = client.post(
+        "/api/smartaccess/canvas/save",
+        headers=context["headers"],
+        json={
+            "template_id": "wf_forbidden",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": _canvas_graph(),
+        },
+    )
+
+    assert response.status_code == 403
+    listing = client.get(
+        "/api/smartaccess/templates", headers=context["headers"]
+    ).json()["items"]
+    assert listing == []
+
+
+def test_station_publish_cannot_overwrite_platform_template(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """站端发布同「模板 ID + 版本 + 执行端」不能覆盖云端创建的模板；站端自己的模板仍可覆盖。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    saved = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_conflict",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": _canvas_graph(),
+        },
+    )
+    assert saved.status_code == 200
+    station_payload = {
+        "template_id": "wf_conflict",
+        "template_version": "1.0.0",
+        "workflow_id": "wf_station",
+        "name": "站端想覆盖",
+        "anchor_profile": "dev-1",
+        "source_device_id": "pc-workstation",
+        "published_by": "station",
+        "workflow": _workflow_payload(),
+    }
+
+    response = client.post("/api/smartaccess/templates/publish", json=station_payload)
+
+    assert response.status_code == 409
+    stored = client.get("/api/smartaccess/templates").json()["items"]
+    assert [(item["template_id"], item["source"]) for item in stored] == [
+        ("wf_conflict", "web")
+    ]
+
+    own_payload = {**station_payload, "template_id": "wf_station_own"}
+    assert (
+        client.post("/api/smartaccess/templates/publish", json=own_payload).status_code
+        == 200
+    )
+    assert (
+        client.post("/api/smartaccess/templates/publish", json=own_payload).status_code
+        == 200
+    )

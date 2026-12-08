@@ -15,6 +15,7 @@ export async function fetchSmartAccessTemplates(filters = {}) {
       keyword: filters.keyword || undefined,
       device_id: filters.device_id || undefined,
       status: filters.status && filters.status !== "all" ? filters.status : undefined,
+      source: filters.source && filters.source !== "all" ? filters.source : undefined,
     },
   });
   return response.data.items || [];

@@ -39,6 +39,7 @@ from app.services.event_bus import EventBus
 from app.services.external_experiment_dispatch_service import (
     ExternalExperimentDispatchService,
 )
+from app.services.smartaccess_canvas_service import SmartAccessCanvasService
 from app.services.smartaccess_mq import (
     SmartAccessNullPublisher,
     SmartAccessRabbitMQPublisher,
@@ -160,6 +161,16 @@ def get_smartaccess_service() -> SmartAccessService:
         repository=get_smartaccess_repository(),
         publisher=get_smartaccess_publisher(),
         data_repository=DataAssetRepository(),
+        device_repository=SmartAccessDeviceRepository(get_database()),
+    )
+
+
+@lru_cache(maxsize=1)
+def get_smartaccess_canvas_service() -> SmartAccessCanvasService:
+    """构建并缓存 SmartAccess 画布服务。"""
+    return SmartAccessCanvasService(
+        template_repository=get_smartaccess_repository(),
+        device_repository=SmartAccessDeviceRepository(get_database()),
     )
 
 

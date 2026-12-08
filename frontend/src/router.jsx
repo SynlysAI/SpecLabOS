@@ -16,6 +16,7 @@ const ScienceDataAssistant = lazy(() => import("./pages/ScienceDataAssistant"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const DevicePermissionsPage = lazy(() => import("./pages/admin/DevicePermissionsPage"));
+const SmartAccessCanvasPage = lazy(() => import("./pages/SmartAccessCanvasPage"));
 
 /**
  * 页面懒加载包装组件。
@@ -41,12 +42,15 @@ function withSuspense(children) {
 }
 
 /**
- * 业务页面鉴权守卫。
+ * 登录校验守卫：只校验登录状态，不套应用外壳。
+ *
+ * Args:
+ *     children: 通过校验后渲染的页面。
  *
  * Returns:
- *     已登录时返回主布局，否则跳转登录页。
+ *     已登录时返回子页面，否则跳转登录页。
  */
-function ProtectedShell() {
+function RequireAuth({ children }) {
   const location = useLocation();
   const { initialized, isAuthenticated } = useAuth();
 
@@ -60,7 +64,21 @@ function ProtectedShell() {
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
-  return <AppShell />;
+  return children;
+}
+
+/**
+ * 业务页面鉴权守卫。
+ *
+ * Returns:
+ *     已登录时返回主布局，否则跳转登录页。
+ */
+function ProtectedShell() {
+  return (
+    <RequireAuth>
+      <AppShell />
+    </RequireAuth>
+  );
 }
 
 /**
@@ -193,5 +211,11 @@ export const router = createBrowserRouter([
         )
       }
     ]
-  }
+  },
+  {
+    path: "/smartaccess-canvas/:templateId/:version?/:mode?",
+    element: (
+      <RequireAuth>{withSuspense(<SmartAccessCanvasPage />)}</RequireAuth>
+    ),
+  },
 ]);

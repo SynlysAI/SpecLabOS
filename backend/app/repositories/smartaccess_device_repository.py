@@ -31,6 +31,8 @@ class SmartAccessDeviceRepository:
         name: str = "",
         window_title: str = "",
         published_by: str = "",
+        anchors_revision: str = "",
+        anchors: dict | None = None,
     ) -> dict:
         """保存或更新一台已同步设备。
 
@@ -40,6 +42,8 @@ class SmartAccessDeviceRepository:
             name: 展示名称。
             window_title: 绑定的窗口标题。
             published_by: 执行端点击发布的登录用户名。
+            anchors_revision: 锚点配置版本号。
+            anchors: 锚点配置全量；为 None 时不改动已有锚点字段。
 
         Returns:
             设备记录。
@@ -52,8 +56,23 @@ class SmartAccessDeviceRepository:
             "published_by": published_by or "smartaccess",
             "updated_at": _now_text(),
         }
+        if anchors is not None:
+            record["anchors_revision"] = anchors_revision
+            record["anchors"] = anchors
+            record["anchors_updated_at"] = record["updated_at"]
         self._devices.update_one({"device_id": device_id}, {"$set": record}, upsert=True)
         return record
+
+    def get_device(self, device_id: str) -> dict | None:
+        """读取一台已同步设备。
+
+        Args:
+            device_id: 仪器设备 ID。
+
+        Returns:
+            设备记录，不存在时返回 None。
+        """
+        return self._devices.find_one({"device_id": device_id})
 
     def list_devices(self) -> list[dict]:
         """列出已同步设备。"""

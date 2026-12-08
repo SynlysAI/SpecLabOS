@@ -66,6 +66,16 @@ SpecLabOS 提供独立的 SmartAccess 模板中心，用于接收 SmartAccess �
 
 SmartAccess 桌面端可在系统设置中配置执行端设备图片，发布模板时会自动上传到该接口；图片保存在 `device_images.image_dir` 目录，并在设备监控页的 SmartAccess 设备行展示。
 
+### 画布编排（云端创建工作流）
+
+SmartAccess 模板页新增「新建」入口，进入全屏画板用拖拽方式编排工作流：
+
+- 画板基于 React Flow，节点即动作（单击 / 双击 / 输入 / 快捷键 / 回车 / OCR / 等待），连线为单链结构（每个节点一入一出）；点击节点卡片展开参数表单，再次点击收纳。
+- 新建第一步选择设备：只有发布过锚点配置的 SmartAccess 设备可选（站端发布设备时会把 `anchors.yaml` 一并上传）。
+- 保存前先本地校验，再调 `POST /api/smartaccess/canvas/validate` 按设备锚点校验；模板按 `source=web` 保存为云端模板，版本不可覆盖，保存即新版本。
+- 站端模板在平台上只读查看，可「另存为云端副本」继续编辑；含画布无法表达字段的模板禁用另存。
+- 云端模板经既有的 `create_run` 下发；SmartAccess 站端会自动拉取云端模板内容到本地（`workspace/templates_cloud/`），按本机锚点校验后可直接在模板页运行，消费任务前同样有校验闸（模板过期、锚点配置缺失、锚点不匹配均拒绝并回传）。
+
 ## SmartDataHub 数据入库
 
 SpecLabOS 当前也集成了 SmartDataHub 的数据接收能力，用于接收设备端 Collector 上报的文件，并写入 MinIO 和 MongoDB。
