@@ -18,11 +18,11 @@ import {
   LAYOUT_GAP,
   NODE_MIME,
   applyConnection,
+  applyDeletion,
   applySeq,
   autoLayout,
   buildInitialFlow,
   canConnect,
-  chainOrder,
   graphToFlow,
   insertNodeAtEnd,
   removeNode,
@@ -70,7 +70,8 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   }, [nodes, edges, deviceId, setNodes]);
 
   /**
-   * 在指定位置添加节点；未指定位置时放到链路末尾。
+   * 在指定位置添加节点；未指定位置时新节点落在结束节点原来的位置，
+   * 结束节点右移（由 insertNodeAtEnd 完成）。
    *
    * Args:
    *     type: 动作类型。
@@ -81,8 +82,11 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
       if (!isActionType(type)) {
         return;
       }
-      const { order } = chainOrder(nodes, edges);
-      const spot = position || { x: (order.length + 1) * LAYOUT_GAP, y: 200 };
+      const endNode = nodes.find((node) => node.type === "end");
+      const spot = position || {
+        x: endNode?.position?.x ?? LAYOUT_GAP,
+        y: endNode?.position?.y ?? 200,
+      };
       const next = insertNodeAtEnd(nodes, edges, type, spot);
       setNodes(next.nodes);
       setEdges(next.edges);
@@ -124,7 +128,10 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   );
 
   /**
-   * 建立一条连线；不满足单链规则时给出提示。
+   * 建立一条连线；不满足单链规则时给出提示，并且不加边。
+   *
+   * 不设置 isValidConnection：React Flow 只在连线有效时才触发 onConnect，
+   * 设了它这里的拒绝提示就永远走不到。拒绝的连线由本函数校验并丢弃。
    *
    * Args:
    *     connection: 含 source 与 target 的连线。
@@ -141,11 +148,6 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
     [nodes, edges, setEdges]
   );
 
-  const isValidConnection = useCallback(
-    (connection) => canConnect(nodes, edges, connection).ok,
-    [nodes, edges]
-  );
-
   /**
    * 接管删除键：删连线只移除该连线；删节点走自动接回逻辑。
    *
@@ -156,18 +158,10 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
    *     固定返回 false，阻止 React Flow 的默认删除。
    */
   const onBeforeDelete = useCallback(
-    ({ nodes: deletedNodes, edges: deletedEdges }) => {
-      let nextNodes = nodes;
-      let nextEdges = edges.filter(
-        (edge) => !deletedEdges.some((deleted) => deleted.id === edge.id)
-      );
-      deletedNodes.forEach((node) => {
-        const next = removeNode(nextNodes, nextEdges, node.id);
-        nextNodes = next.nodes;
-        nextEdges = next.edges;
-      });
-      setNodes(nextNodes);
-      setEdges(nextEdges);
+    (deletion) => {
+      const next = applyDeletion(nodes, edges, deletion);
+      setNodes(next.nodes);
+      setEdges(next.edges);
       return false;
     },
     [nodes, edges, setNodes, setEdges]
@@ -229,7 +223,6 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
           nodeTypes={NODE_TYPES}
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           onConnect={onConnect}
-          isValidConnection={isValidConnection}
           onBeforeDelete={onBeforeDelete}
           onDrop={onDrop}
           onDragOver={(event) => {

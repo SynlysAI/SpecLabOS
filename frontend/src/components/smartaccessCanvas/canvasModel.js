@@ -209,7 +209,7 @@ export function applyConnection(edges, connection) {
  *     position: 新节点坐标。
  *
  * Returns:
- *     含 nodes 与 edges 的新对象。
+ *     含 nodes 与 edges 的新对象；结束节点必要时右移，始终排在新节点右侧。
  */
 export function insertNodeAtEnd(nodes, edges, type, position) {
   const { order } = chainOrder(nodes, edges);
@@ -218,8 +218,20 @@ export function insertNodeAtEnd(nodes, edges, type, position) {
   const rest = edges.filter(
     (edge) => !(edge.source === lastId && edge.target === "end")
   );
+  // 结束节点始终排在新节点右侧，避免两者重叠。
+  const endX = Math.max(
+    nodes.find((item) => item.type === "end")?.position?.x ?? 0,
+    position.x + LAYOUT_GAP
+  );
   return {
-    nodes: [...nodes, node],
+    nodes: [
+      ...nodes.map((item) =>
+        item.type === "end"
+          ? { ...item, position: { ...item.position, x: endX } }
+          : item
+      ),
+      node,
+    ],
     edges: [
       ...rest,
       { id: `e-${lastId}-${node.id}`, source: lastId, target: node.id },
@@ -260,6 +272,38 @@ export function removeNode(nodes, edges, nodeId) {
         ]
       : [];
   return { nodes: nodes.filter((node) => node.id !== nodeId), edges: [...rest, ...bridge] };
+}
+
+/**
+ * 应用一次删除操作：被单独选中的连线直接移除；被删除的节点连同与它相连的连线交给
+ * removeNode，由它把前驱接到后继。
+ *
+ * React Flow 会把被删节点的连带连线一并放进 deletion.edges，不能先把它们滤掉，
+ * 否则 removeNode 找不到入边与出边，链路会被斩断。
+ *
+ * Args:
+ *     nodes: 画布节点列表。
+ *     edges: 画布连线列表。
+ *     deletion: React Flow 的 onBeforeDelete 入参，含 nodes 与 edges。
+ *
+ * Returns:
+ *     含 nodes 与 edges 的新对象。
+ */
+export function applyDeletion(nodes, edges, deletion) {
+  const deletedIds = new Set((deletion?.nodes || []).map((node) => node.id));
+  let nextNodes = nodes;
+  let nextEdges = edges.filter(
+    (edge) =>
+      !(deletion?.edges || []).some((deleted) => deleted.id === edge.id) ||
+      deletedIds.has(edge.source) ||
+      deletedIds.has(edge.target)
+  );
+  (deletion?.nodes || []).forEach((node) => {
+    const next = removeNode(nextNodes, nextEdges, node.id);
+    nextNodes = next.nodes;
+    nextEdges = next.edges;
+  });
+  return { nodes: nextNodes, edges: nextEdges };
 }
 
 /**

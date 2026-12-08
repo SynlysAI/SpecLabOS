@@ -2496,7 +2496,7 @@ git commit -m "SmartAccess 模板页支持来源区分与新建入口" -m "- 列
 - Consumes: 无
 - Produces（任务 6、7 使用）:
   - `nodeLibrary.js`：`CANVAS_FORMAT`、`ACTION_GROUPS`、`NODE_META`、`OCR_MATCH_MODES`、`DEFAULT_INCREMENT_RULE`、`isActionType(type)`、`createNodeData(type)`、`summarizeNode(type, data)`
-  - `canvasModel.js`：`NODE_MIME`、`LAYOUT_GAP`、`nextNodeId()`、`buildInitialFlow()`、`chainOrder(nodes, edges) -> {order, error}`、`canConnect(nodes, edges, connection) -> {ok, reason}`、`applyConnection(edges, connection)`、`insertNodeAtEnd(nodes, edges, type, position) -> {nodes, edges}`、`removeNode(nodes, edges, nodeId) -> {nodes, edges}`、`autoLayout(nodes, edges) -> nodes`、`applySeq(nodes, edges) -> nodes`、`serializeGraph(deviceId, nodes, edges)`、`graphToFlow(graph) -> {nodes, edges}`、`deviceViews(anchors) -> string[]`、`anchorsForView(anchors, viewId) -> object[]`、`localValidate(nodes, edges, anchors) -> issues[]`、`workflowToGraph(workflow) -> {nodes, edges, unsupported}`
+  - `canvasModel.js`：`NODE_MIME`、`LAYOUT_GAP`、`nextNodeId()`、`buildInitialFlow()`、`chainOrder(nodes, edges) -> {order, error}`、`canConnect(nodes, edges, connection) -> {ok, reason}`、`applyConnection(edges, connection)`、`insertNodeAtEnd(nodes, edges, type, position) -> {nodes, edges}`、`removeNode(nodes, edges, nodeId) -> {nodes, edges}`、`applyDeletion(nodes, edges, deletion) -> {nodes, edges}`、`autoLayout(nodes, edges) -> nodes`、`applySeq(nodes, edges) -> nodes`、`serializeGraph(deviceId, nodes, edges)`、`graphToFlow(graph) -> {nodes, edges}`、`deviceViews(anchors) -> string[]`、`anchorsForView(anchors, viewId) -> object[]`、`localValidate(nodes, edges, anchors) -> issues[]`、`workflowToGraph(workflow) -> {nodes, edges, unsupported}`
   - 画布运行时的节点形状与持久化形状一致：`{id, type, position: {x, y}, data}`；起止节点带 `deletable: false`；`data.seq` 是执行序号（仅运行时）
 
 - [ ] **Step 1: 新建节点库定义**
@@ -2856,7 +2856,7 @@ export function applyConnection(edges, connection) {
  *     position: 新节点坐标。
  *
  * Returns:
- *     含 nodes 与 edges 的新对象。
+ *     含 nodes 与 edges 的新对象；结束节点必要时右移，始终排在新节点右侧。
  */
 export function insertNodeAtEnd(nodes, edges, type, position) {
   const { order } = chainOrder(nodes, edges);
@@ -2865,8 +2865,20 @@ export function insertNodeAtEnd(nodes, edges, type, position) {
   const rest = edges.filter(
     (edge) => !(edge.source === lastId && edge.target === "end")
   );
+  // 结束节点始终排在新节点右侧，避免两者重叠。
+  const endX = Math.max(
+    nodes.find((item) => item.type === "end")?.position?.x ?? 0,
+    position.x + LAYOUT_GAP
+  );
   return {
-    nodes: [...nodes, node],
+    nodes: [
+      ...nodes.map((item) =>
+        item.type === "end"
+          ? { ...item, position: { ...item.position, x: endX } }
+          : item
+      ),
+      node,
+    ],
     edges: [
       ...rest,
       { id: `e-${lastId}-${node.id}`, source: lastId, target: node.id },
@@ -2907,6 +2919,38 @@ export function removeNode(nodes, edges, nodeId) {
         ]
       : [];
   return { nodes: nodes.filter((node) => node.id !== nodeId), edges: [...rest, ...bridge] };
+}
+
+/**
+ * 应用一次删除操作：被单独选中的连线直接移除；被删除的节点连同与它相连的连线交给
+ * removeNode，由它把前驱接到后继。
+ *
+ * React Flow 会把被删节点的连带连线一并放进 deletion.edges，不能先把它们滤掉，
+ * 否则 removeNode 找不到入边与出边，链路会被斩断。
+ *
+ * Args:
+ *     nodes: 画布节点列表。
+ *     edges: 画布连线列表。
+ *     deletion: React Flow 的 onBeforeDelete 入参，含 nodes 与 edges。
+ *
+ * Returns:
+ *     含 nodes 与 edges 的新对象。
+ */
+export function applyDeletion(nodes, edges, deletion) {
+  const deletedIds = new Set((deletion?.nodes || []).map((node) => node.id));
+  let nextNodes = nodes;
+  let nextEdges = edges.filter(
+    (edge) =>
+      !(deletion?.edges || []).some((deleted) => deleted.id === edge.id) ||
+      deletedIds.has(edge.source) ||
+      deletedIds.has(edge.target)
+  );
+  (deletion?.nodes || []).forEach((node) => {
+    const next = removeNode(nextNodes, nextEdges, node.id);
+    nextNodes = next.nodes;
+    nextEdges = next.edges;
+  });
+  return { nodes: nextNodes, edges: nextEdges };
 }
 
 /**
@@ -3266,6 +3310,7 @@ cd /e/github_project/SpecLabOS/frontend && node --input-type=module - <<'EOF'
 import assert from "node:assert/strict";
 import {
   anchorsForView,
+  applyDeletion,
   applySeq,
   autoLayout,
   buildInitialFlow,
@@ -3338,6 +3383,38 @@ const legacy = workflowToGraph({
   steps: [{ id: "step_1", action: "click", anchor_id: "a", min_confidence: 0.7 }],
 });
 assert.equal(legacy.unsupported, true);
+
+// 键盘删除：React Flow 会把被删节点的连带连线一并传进来，链路必须被接回而不是斩断。
+flow = insertNodeAtEnd(flow.nodes, flow.edges, "wait", { x: 1020, y: 200 });
+assert.deepEqual(
+  chainOrder(flow.nodes, flow.edges).order.map((node) => node.type),
+  ["type", "wait"]
+);
+const waitNode = chainOrder(flow.nodes, flow.edges).order[1];
+assert.ok(
+  flow.nodes.find((node) => node.type === "end").position.x > waitNode.position.x
+);
+const linkedEdges = flow.edges.filter(
+  (edge) => edge.source === waitNode.id || edge.target === waitNode.id
+);
+const afterKeyboardDelete = applyDeletion(flow.nodes, flow.edges, {
+  nodes: [{ id: waitNode.id }],
+  edges: linkedEdges,
+});
+assert.deepEqual(
+  chainOrder(afterKeyboardDelete.nodes, afterKeyboardDelete.edges).order.map(
+    (node) => node.type
+  ),
+  ["type"]
+);
+const loneEdge = afterKeyboardDelete.edges[0];
+const afterEdgeDelete = applyDeletion(
+  afterKeyboardDelete.nodes,
+  afterKeyboardDelete.edges,
+  { nodes: [], edges: [loneEdge] }
+);
+assert.equal(afterEdgeDelete.edges.length, afterKeyboardDelete.edges.length - 1);
+assert.equal(afterEdgeDelete.nodes, afterKeyboardDelete.nodes);
 console.log("canvasModel 校验通过");
 EOF
 ```
@@ -3898,11 +3975,11 @@ import {
   LAYOUT_GAP,
   NODE_MIME,
   applyConnection,
+  applyDeletion,
   applySeq,
   autoLayout,
   buildInitialFlow,
   canConnect,
-  chainOrder,
   graphToFlow,
   insertNodeAtEnd,
   removeNode,
@@ -3950,7 +4027,8 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   }, [nodes, edges, deviceId, setNodes]);
 
   /**
-   * 在指定位置添加节点；未指定位置时放到链路末尾。
+   * 在指定位置添加节点；未指定位置时新节点落在结束节点原来的位置，
+   * 结束节点右移（由 insertNodeAtEnd 完成）。
    *
    * Args:
    *     type: 动作类型。
@@ -3961,8 +4039,11 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
       if (!isActionType(type)) {
         return;
       }
-      const { order } = chainOrder(nodes, edges);
-      const spot = position || { x: (order.length + 1) * LAYOUT_GAP, y: 200 };
+      const endNode = nodes.find((node) => node.type === "end");
+      const spot = position || {
+        x: endNode?.position?.x ?? LAYOUT_GAP,
+        y: endNode?.position?.y ?? 200,
+      };
       const next = insertNodeAtEnd(nodes, edges, type, spot);
       setNodes(next.nodes);
       setEdges(next.edges);
@@ -4004,7 +4085,10 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   );
 
   /**
-   * 建立一条连线；不满足单链规则时给出提示。
+   * 建立一条连线；不满足单链规则时给出提示，并且不加边。
+   *
+   * 不设置 isValidConnection：React Flow 只在连线有效时才触发 onConnect，
+   * 设了它这里的拒绝提示就永远走不到。拒绝的连线由本函数校验并丢弃。
    *
    * Args:
    *     connection: 含 source 与 target 的连线。
@@ -4021,11 +4105,6 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
     [nodes, edges, setEdges]
   );
 
-  const isValidConnection = useCallback(
-    (connection) => canConnect(nodes, edges, connection).ok,
-    [nodes, edges]
-  );
-
   /**
    * 接管删除键：删连线只移除该连线；删节点走自动接回逻辑。
    *
@@ -4036,18 +4115,10 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
    *     固定返回 false，阻止 React Flow 的默认删除。
    */
   const onBeforeDelete = useCallback(
-    ({ nodes: deletedNodes, edges: deletedEdges }) => {
-      let nextNodes = nodes;
-      let nextEdges = edges.filter(
-        (edge) => !deletedEdges.some((deleted) => deleted.id === edge.id)
-      );
-      deletedNodes.forEach((node) => {
-        const next = removeNode(nextNodes, nextEdges, node.id);
-        nextNodes = next.nodes;
-        nextEdges = next.edges;
-      });
-      setNodes(nextNodes);
-      setEdges(nextEdges);
+    (deletion) => {
+      const next = applyDeletion(nodes, edges, deletion);
+      setNodes(next.nodes);
+      setEdges(next.edges);
       return false;
     },
     [nodes, edges, setNodes, setEdges]
@@ -4109,7 +4180,6 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
           nodeTypes={NODE_TYPES}
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           onConnect={onConnect}
-          isValidConnection={isValidConnection}
           onBeforeDelete={onBeforeDelete}
           onDrop={onDrop}
           onDragOver={(event) => {
@@ -5347,6 +5417,9 @@ EOF
 - 「输入」节点不填输入值，底部校验条显示问题数，节点标红；填上 `{input}` 后问题消失。
 - 试图把「开始」直接连到最后一个节点：被拒绝并有提示。
 - 删除中间的「OCR 识别」节点（节点右上角叉），前后节点自动相连。
+- 选中中间一个节点按 Backspace：节点消失，前后节点自动相连（与点叉的效果一致）。
+- 把一个节点的出线拖到已有入线的节点上松手：出现一句提示，画布上没有新增连线。
+- 从节点库点击添加的节点落在结束节点原来的位置，结束节点右移，两者不重叠。
 - 点「自动布局」「适配画布」正常。
 - 点「保存」→ 填名称「走查流程」，模板 ID 自动生成 → 保存成功，地址栏变为该版本的 `edit` 地址，顶栏出现版本徽标。
 
