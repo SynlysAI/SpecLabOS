@@ -481,3 +481,54 @@ def test_upload_device_image_route_stores_image(
     assert data["image_url"].startswith("/api/device-images/smartaccess-device-")
     assert "?v=" in data["image_url"]
     assert list(tmp_path.glob("smartaccess-device-*.png"))
+
+
+def test_sync_device_stores_anchors_and_legacy_sync_keeps_them(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """带锚点的同步写入锚点；旧版站端不带锚点的同步不覆盖；中文设备 ID 可读。"""
+    monkeypatch.setattr(smartaccess, "get_database", lambda: fake_database)
+    client = TestClient(app)
+    device_id = "氟基-2236实验室-元能极片电阻仪-01"
+    anchors = {
+        "profile_id": device_id,
+        "views": [{"view_id": "main", "anchors": [{"id": "开始按钮"}]}],
+    }
+
+    first = client.post(
+        "/api/smartaccess/devices/sync",
+        json={
+            "device_id": device_id,
+            "node_id": "pc-workstation",
+            "name": "电阻仪",
+            "window_title": "电阻仪",
+            "published_by": "xiaoxu",
+            "anchors_revision": "sha256:abc",
+            "anchors": anchors,
+        },
+    )
+    assert first.status_code == 200
+    assert first.json()["anchors_revision"] == "sha256:abc"
+    assert first.json()["anchors"] == anchors
+    assert first.json()["anchors_updated_at"]
+
+    legacy = client.post(
+        "/api/smartaccess/devices/sync",
+        json={"device_id": device_id, "node_id": "pc-workstation"},
+    )
+    assert legacy.status_code == 200
+    assert "anchors" not in legacy.json()
+
+    detail = client.get(f"/api/smartaccess/devices/{device_id}")
+    assert detail.status_code == 200
+    assert detail.json()["anchors"] == anchors
+    assert detail.json()["anchors_revision"] == "sha256:abc"
+    assert detail.json()["anchors_updated_at"]
+
+    listing = client.get("/api/smartaccess/devices")
+    assert listing.status_code == 200
+    assert [item["device_id"] for item in listing.json()["items"]] == [device_id]
+
+    missing = client.get("/api/smartaccess/devices/不存在的设备")
+    assert missing.status_code == 404

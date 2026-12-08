@@ -151,6 +151,33 @@ class SmartAccessDeviceSyncRequest(BaseModel):
     name: str = ""
     window_title: str = ""
     published_by: str = "smartaccess"
+    anchors_revision: str = ""
+    anchors: dict[str, Any] | None = None
+
+
+class SmartAccessDeviceItem(BaseModel):
+    """SmartAccess 接入设备列表项。"""
+
+    device_id: str
+    node_id: str = ""
+    name: str = ""
+    window_title: str = ""
+    anchors_revision: str = ""
+    anchors_updated_at: str = ""
+    updated_at: str = ""
+    published_by: str = ""
+
+
+class SmartAccessDeviceListResponse(BaseModel):
+    """SmartAccess 接入设备列表响应。"""
+
+    items: list[SmartAccessDeviceItem] = Field(default_factory=list)
+
+
+class SmartAccessDeviceDetailResponse(SmartAccessDeviceItem):
+    """SmartAccess 接入设备详情响应。"""
+
+    anchors: dict[str, Any] | None = None
 
 
 class SmartAccessDeviceImageResponse(BaseModel):
