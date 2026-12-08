@@ -2642,7 +2642,7 @@ export function summarizeNode(type, data = {}) {
 
 - [ ] **Step 2: 新建画布模型**
 
-创建 `frontend/src/components/smartaccessCanvas/canvasModel.js`：
+创建 `frontend/src/components/smartaccessCanvas/canvasModel.js`。注意它导入 `nodeLibrary` 时带 `.js` 扩展名：Step 3 要用 Node 原生 ESM 直接加载这个文件，Node 不解析无扩展名的相对导入；其余 JSX 文件由 Vite 打包，沿用仓库现有的无扩展名写法。
 
 ```js
 import {
