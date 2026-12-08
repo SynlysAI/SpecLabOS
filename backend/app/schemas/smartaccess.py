@@ -28,7 +28,10 @@ class SmartAccessTemplateItem(BaseModel):
     name: str = ""
     anchor_profile: str = ""
     source_device_id: str = ""
+    source: str = "smartaccess"
     status: str = "published"
+    remark: str = ""
+    stale: bool = False
     step_count: int = 0
     published_by: str = ""
     published_at: str = ""
@@ -45,6 +48,7 @@ class SmartAccessTemplateDetailResponse(SmartAccessTemplateItem):
     """SmartAccess 模板详情响应。"""
 
     description: str = ""
+    layout: dict[str, Any] | None = None
     workflow: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -100,6 +104,7 @@ class SmartAccessRunItem(BaseModel):
     total_steps: int = 0
     started_at: str = "--"
     source: str = "smartaccess"
+    template_source: str = "smartaccess"
 
 
 class SmartAccessRunListResponse(BaseModel):
@@ -151,6 +156,33 @@ class SmartAccessDeviceSyncRequest(BaseModel):
     name: str = ""
     window_title: str = ""
     published_by: str = "smartaccess"
+    anchors_revision: str = ""
+    anchors: dict[str, Any] | None = None
+
+
+class SmartAccessDeviceItem(BaseModel):
+    """SmartAccess 接入设备列表项。"""
+
+    device_id: str
+    node_id: str = ""
+    name: str = ""
+    window_title: str = ""
+    anchors_revision: str = ""
+    anchors_updated_at: str = ""
+    updated_at: str = ""
+    published_by: str = ""
+
+
+class SmartAccessDeviceListResponse(BaseModel):
+    """SmartAccess 接入设备列表响应。"""
+
+    items: list[SmartAccessDeviceItem] = Field(default_factory=list)
+
+
+class SmartAccessDeviceDetailResponse(SmartAccessDeviceItem):
+    """SmartAccess 接入设备详情响应。"""
+
+    anchors: dict[str, Any] | None = None
 
 
 class SmartAccessDeviceImageResponse(BaseModel):

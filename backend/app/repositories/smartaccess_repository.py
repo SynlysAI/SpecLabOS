@@ -23,6 +23,10 @@ class SmartAccessRunNotFoundError(Exception):
     """SmartAccess 运行不存在错误。"""
 
 
+class SmartAccessTemplateVersionExists(Exception):
+    """SmartAccess 模板版本已存在。"""
+
+
 class SmartAccessRepository:
     """SmartAccess 模板、运行和事件 MongoDB 仓储。"""
 
@@ -76,6 +80,11 @@ class SmartAccessRepository:
             }
         )
         if existing:
+            if existing.get("source") == "web":
+                raise SmartAccessTemplateVersionExists(
+                    f"{payload.template_id}@{payload.template_version} 已由平台创建，"
+                    "不能用站端发布覆盖"
+                )
             record["published_at"] = existing.get("published_at", now)
         else:
             record["published_at"] = now
@@ -90,12 +99,37 @@ class SmartAccessRepository:
         )
         return dict(record)
 
+    def insert_template(self, record: dict) -> dict:
+        """插入一条不可覆盖的模板记录（云端创建的模板）。
+
+        Args:
+            record: 模板记录。
+
+        Returns:
+            入库后的模板记录。
+
+        Raises:
+            SmartAccessTemplateVersionExists: 同一模板 ID、版本与执行端的记录已存在。
+        """
+        query = {
+            "template_id": record["template_id"],
+            "template_version": record["template_version"],
+            "source_device_id": record["source_device_id"],
+        }
+        if self._templates.find_one(query) is not None:
+            raise SmartAccessTemplateVersionExists(
+                f"{record['template_id']}@{record['template_version']} 已存在"
+            )
+        self._templates.insert_one(dict(record))
+        return dict(record)
+
     def list_templates(
         self,
         keyword: str | None = None,
         device_id: str | None = None,
         source_device_id: str | None = None,
         status: str | None = None,
+        source: str | None = None,
     ) -> list[dict]:
         """查询 SmartAccess 模板列表。
 
@@ -104,6 +138,7 @@ class SmartAccessRepository:
             device_id: 兼容旧参数，按锚点配置过滤。
             source_device_id: 发布模板的 SmartAccess 执行端 ID。
             status: 模板状态。
+            source: 模板来源，smartaccess 为站端发布，web 为云端创建。
 
         Returns:
             模板记录列表。
@@ -111,6 +146,8 @@ class SmartAccessRepository:
         query: dict = {}
         if status:
             query["status"] = status
+        if source:
+            query["source"] = source
         if device_id:
             query["anchor_profile"] = device_id
         if source_device_id:
@@ -231,6 +268,7 @@ class SmartAccessRepository:
             "current_step_index": 0,
             "total_steps": int(template.get("step_count") or 0),
             "requested_by": payload.requested_by,
+            "template_source": template.get("source") or "smartaccess",
             "requested_at": _now_text(),
             "started_at": None,
             "finished_at": None,

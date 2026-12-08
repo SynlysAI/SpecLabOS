@@ -24,6 +24,9 @@ from app.runtime import (
     get_smartaccess_service,
 )
 from app.schemas.smartaccess import (
+    SmartAccessDeviceDetailResponse,
+    SmartAccessDeviceItem,
+    SmartAccessDeviceListResponse,
     SmartAccessDeviceImageResponse,
     SmartAccessDeviceSyncRequest,
     SmartAccessNodeHeartbeatRequest,
@@ -213,6 +216,7 @@ def list_templates(
     device_id: str | None = Query(default=None),
     source_device_id: str | None = Query(default=None),
     status: str | None = Query(default=None),
+    source: str | None = Query(default=None),
 ) -> SmartAccessTemplateListResponse:
     """查询 SmartAccess 模板列表。"""
     records = get_smartaccess_service().list_templates(
@@ -220,6 +224,7 @@ def list_templates(
         device_id,
         source_device_id,
         status,
+        source,
     )
     return SmartAccessTemplateListResponse(
         items=[SmartAccessTemplateItem.model_validate(item) for item in records]
@@ -281,8 +286,33 @@ def sync_device(payload: SmartAccessDeviceSyncRequest) -> dict:
         name=payload.name.strip(),
         window_title=payload.window_title.strip(),
         published_by=payload.published_by.strip() or "smartaccess",
+        anchors_revision=payload.anchors_revision.strip(),
+        anchors=payload.anchors,
     )
     return record
+
+
+@router.get("/devices", response_model=SmartAccessDeviceListResponse)
+def list_devices() -> SmartAccessDeviceListResponse:
+    """列出 SmartAccess 接入的设备及其锚点发布状态。"""
+    repository = SmartAccessDeviceRepository(get_database())
+    records = sorted(
+        repository.list_devices(),
+        key=lambda item: str(item.get("name") or item.get("device_id") or ""),
+    )
+    return SmartAccessDeviceListResponse(
+        items=[SmartAccessDeviceItem.model_validate(item) for item in records]
+    )
+
+
+@router.get("/devices/{device_id}", response_model=SmartAccessDeviceDetailResponse)
+def get_device(device_id: str) -> SmartAccessDeviceDetailResponse:
+    """读取一台 SmartAccess 接入的设备，含锚点配置。"""
+    repository = SmartAccessDeviceRepository(get_database())
+    record = repository.get_device(device_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="SmartAccess 设备不存在")
+    return SmartAccessDeviceDetailResponse.model_validate(record)
 
 
 @router.post("/device-images", response_model=SmartAccessDeviceImageResponse)

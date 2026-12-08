@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Button,
   Card,
@@ -11,10 +12,19 @@ import {
   Select,
   Space,
   Table,
+  Tag,
   Typography,
   message,
 } from "antd";
-import { DeleteOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  CopyOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  EyeOutlined,
+  PlayCircleOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 
 import PageToolbar from "../components/PageToolbar";
 import StatusTag from "../components/StatusTag";
@@ -32,6 +42,14 @@ const STATUS_OPTIONS = [
   { label: "已发布", value: "published" },
   { label: "草稿", value: "draft" },
 ];
+
+const SOURCE_OPTIONS = [
+  { label: "全部来源", value: "all" },
+  { label: "云端创建", value: "web" },
+  { label: "站端发布", value: "smartaccess" },
+];
+
+const SOURCE_LABELS = { web: "云端创建", smartaccess: "站端发布" };
 
 const INPUT_PLACEHOLDER = "{input}";
 const RUNTIME_INPUT_ACTION_LABELS = {
@@ -188,6 +206,7 @@ function getRequestErrorMessage(error, fallback) {
  *     模板列表、详情预览和远程运行入口。
  */
 export default function SmartAccessTemplatesPage() {
+  const navigate = useNavigate();
   const [filterForm] = Form.useForm();
   const [runForm] = Form.useForm();
   const [runtimeInputForm] = Form.useForm();
@@ -213,6 +232,19 @@ export default function SmartAccessTemplatesPage() {
     { title: "版本", dataIndex: "template_version", key: "template_version" },
     { title: "工作流", dataIndex: "name", key: "name" },
     {
+      title: "来源",
+      dataIndex: "source",
+      key: "source",
+      render: (value, record) => (
+        <Space size={4}>
+          <Tag color={value === "web" ? "blue" : "default"}>
+            {SOURCE_LABELS[value] || "站端发布"}
+          </Tag>
+          {record.stale ? <Tag color="orange">待复核</Tag> : null}
+        </Space>
+      ),
+    },
+    {
       title: "绑定设备",
       dataIndex: "anchor_profile",
       key: "anchor_profile",
@@ -229,22 +261,89 @@ export default function SmartAccessTemplatesPage() {
     {
       title: "操作",
       key: "actions",
-      render: (_, record) => (
-        <Button
-          type="link"
-          danger
-          size="small"
-          icon={<DeleteOutlined />}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleDelete(record);
-          }}
-        >
-          删除
-        </Button>
-      ),
+      render: (_, record) => {
+        const isWeb = record.source === "web";
+        const base = `/smartaccess-canvas/${encodeURIComponent(
+          record.template_id
+        )}/${encodeURIComponent(record.template_version)}`;
+        const query = `?source_device_id=${encodeURIComponent(
+          record.source_device_id || ""
+        )}`;
+        return (
+          <Space size={0}>
+            {isWeb ? (
+              <Button
+                type="link"
+                size="small"
+                icon={<EditOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`${base}/edit${query}`);
+                }}
+              >
+                编辑
+              </Button>
+            ) : (
+              <>
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<EyeOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`${base}/view${query}`);
+                  }}
+                >
+                  查看
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<CopyOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`${base}/edit${query}&copy=1`);
+                  }}
+                >
+                  另存
+                </Button>
+              </>
+            )}
+            <Button
+              type="link"
+              size="small"
+              icon={<PlayCircleOutlined />}
+              onClick={(e) => {
+                e.stopPropagation();
+                openDetail(record);
+              }}
+            >
+              下发
+            </Button>
+            <Button
+              type="link"
+              danger
+              size="small"
+              icon={<DeleteOutlined />}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDelete(record);
+              }}
+            >
+              删除
+            </Button>
+          </Space>
+        );
+      },
     },
   ];
+
+  /**
+   * 进入画板新建云端工作流。
+   */
+  function openCanvasForNew() {
+    navigate("/smartaccess-canvas/new");
+  }
 
   /**
    * 加载模板列表。
@@ -396,11 +495,13 @@ export default function SmartAccessTemplatesPage() {
       keyword: "",
       device_id: "",
       status: "all",
+      source: "all",
     });
     loadTemplates({
       keyword: "",
       device_id: "",
       status: "all",
+      source: "all",
     });
   }, []);
 
@@ -409,48 +510,58 @@ export default function SmartAccessTemplatesPage() {
       <PageToolbar />
       <div style={{ marginBottom: 16 }}>
         <Text type="secondary">
-          SmartAccess 工作流模板管理，由 SmartAccess 桌面端发布，可在平台查看模板版本并远程发起运行。
+          SmartAccess 工作流模板：云端创建的可进画布编辑，站端发布的可查看与下发。
         </Text>
       </div>
       <Card
         title="工作流模板"
         extra={
-          <Form form={filterForm} layout="inline" onFinish={loadTemplates}>
-            <Form.Item name="keyword" style={{ marginBottom: 0 }}>
-              <Input allowClear placeholder="搜索模板 ID 或工作流" style={{ width: 220 }} />
-            </Form.Item>
-            <Form.Item name="device_id" style={{ marginBottom: 0 }}>
-              <Input allowClear placeholder="目标设备" style={{ width: 180 }} />
-            </Form.Item>
-            <Form.Item name="status" style={{ marginBottom: 0 }}>
-              <Select options={STATUS_OPTIONS} style={{ width: 140 }} />
-            </Form.Item>
-            <Form.Item style={{ marginBottom: 0 }}>
-              <Space>
-                <Button htmlType="submit" type="primary">
-                  查询
-                </Button>
-                <Button
-                  icon={<ReloadOutlined />}
-                  onClick={() => {
-                    filterForm.resetFields();
-                    filterForm.setFieldsValue({
-                      keyword: "",
-                      device_id: "",
-                      status: "all",
-                    });
-                    loadTemplates({
-                      keyword: "",
-                      device_id: "",
-                      status: "all",
-                    });
-                  }}
-                >
-                  重置
-                </Button>
-              </Space>
-            </Form.Item>
-          </Form>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCanvasForNew}>
+              新建工作流
+            </Button>
+            <Form form={filterForm} layout="inline" onFinish={loadTemplates}>
+              <Form.Item name="keyword" style={{ marginBottom: 0 }}>
+                <Input allowClear placeholder="搜索模板 ID 或工作流" style={{ width: 220 }} />
+              </Form.Item>
+              <Form.Item name="device_id" style={{ marginBottom: 0 }}>
+                <Input allowClear placeholder="目标设备" style={{ width: 180 }} />
+              </Form.Item>
+              <Form.Item name="status" style={{ marginBottom: 0 }}>
+                <Select options={STATUS_OPTIONS} style={{ width: 140 }} />
+              </Form.Item>
+              <Form.Item name="source" style={{ marginBottom: 0 }}>
+                <Select options={SOURCE_OPTIONS} style={{ width: 140 }} />
+              </Form.Item>
+              <Form.Item style={{ marginBottom: 0 }}>
+                <Space>
+                  <Button htmlType="submit" type="primary">
+                    查询
+                  </Button>
+                  <Button
+                    icon={<ReloadOutlined />}
+                    onClick={() => {
+                      filterForm.resetFields();
+                      filterForm.setFieldsValue({
+                        keyword: "",
+                        device_id: "",
+                        status: "all",
+                        source: "all",
+                      });
+                      loadTemplates({
+                        keyword: "",
+                        device_id: "",
+                        status: "all",
+                        source: "all",
+                      });
+                    }}
+                  >
+                    重置
+                  </Button>
+                </Space>
+              </Form.Item>
+            </Form>
+          </div>
         }
       >
         <Table
@@ -493,6 +604,15 @@ export default function SmartAccessTemplatesPage() {
             <Descriptions.Item label="发布执行端">
               {detail?.source_device_id || "--"}
             </Descriptions.Item>
+            <Descriptions.Item label="来源">
+              {SOURCE_LABELS[detail?.source] || "站端发布"}
+              {detail?.stale ? (
+                <Tag color="orange" style={{ marginLeft: 8 }}>
+                  设备锚点已更新，请复核
+                </Tag>
+              ) : null}
+            </Descriptions.Item>
+            <Descriptions.Item label="备注">{detail?.remark || "--"}</Descriptions.Item>
             <Descriptions.Item label="发布人">
               {detail?.published_by || "--"}
             </Descriptions.Item>
