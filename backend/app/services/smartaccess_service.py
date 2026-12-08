@@ -13,6 +13,7 @@ from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepo
 from app.repositories.smartaccess_repository import (
     SmartAccessRepository,
     SmartAccessRunNotFoundError,
+    SmartAccessTemplateVersionExists,
 )
 from app.schemas.smartaccess import (
     SmartAccessRunCreateRequest,
@@ -166,7 +167,10 @@ class SmartAccessService:
         """
         if not payload.workflow:
             raise HTTPException(status_code=400, detail="workflow 不能为空")
-        return self._repository.publish_template(payload)
+        try:
+            return self._repository.publish_template(payload)
+        except SmartAccessTemplateVersionExists as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     def list_templates(
         self,

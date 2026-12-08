@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime, timezone
+from string import Formatter
 from typing import Any
 
 from fastapi import HTTPException
@@ -33,6 +34,19 @@ INCREMENT_RULE_KEYS = (
     "max_value",
     "cycle",
 )
+INCREMENT_PLACEHOLDERS = frozenset(
+    {
+        "device_id",
+        "author",
+        "date",
+        "counter",
+        "workflow_id",
+        "workflow_name",
+        "session",
+    }
+)
+COUNTER_FORMAT_PATTERN = re.compile(r"0?\d*d")
+RESERVED_TEMPLATE_IDS = frozenset({"new"})
 
 
 class CanvasChainError(Exception):
@@ -306,6 +320,85 @@ def _validate_type_node(node: CanvasNode, data: dict) -> list[CanvasIssue]:
                     message="递增规则含不支持的字段：" + "、".join(sorted(unknown)),
                 )
             )
+        issues.extend(_validate_increment_rule(rule, node))
+    return issues
+
+
+def _validate_increment_rule(rule: dict, node: CanvasNode) -> list[CanvasIssue]:
+    """按站端契约与站端编辑器的规则校验递增规则。
+
+    站端契约会直接拒绝不合法的规则；而模板占位符的错误要到站端运行时才暴露，
+    那时前序步骤已经在仪器软件上执行过，所以在这里提前拦下。
+
+    Args:
+        rule: 画布上的递增规则。
+        node: 所在节点。
+
+    Returns:
+        问题列表；没有问题时为空列表。
+    """
+    issues: list[CanvasIssue] = []
+
+    def bad(message: str) -> None:
+        issues.append(
+            CanvasIssue(node_id=node.id, field="incrementRule", message=message)
+        )
+
+    def as_int(value: Any) -> int | None:
+        """整数（布尔值不算）返回该整数，否则返回 None。"""
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        return value
+
+    start = as_int(rule.get("start", 1))
+    width = as_int(rule.get("width", 3))
+    min_value = as_int(rule.get("min_value"))
+    max_value = as_int(rule.get("max_value"))
+    for key, value, present, minimum in (
+        ("start", start, "start" in rule, 0),
+        ("width", width, "width" in rule, 1),
+        ("min_value", min_value, rule.get("min_value") is not None, 0),
+        ("max_value", max_value, rule.get("max_value") is not None, 0),
+    ):
+        if not present:
+            continue
+        if value is None:
+            bad(f"递增规则的 {key} 必须是整数")
+        elif value < minimum:
+            bad(f"递增规则的 {key} 不能小于 {minimum}")
+    sequence_key = rule.get("sequence_key", "default")
+    if not isinstance(sequence_key, str) or not sequence_key.strip():
+        bad("递增规则的变量名不能为空")
+    date_format = rule.get("date_format", "%Y%m%d")
+    if not isinstance(date_format, str) or not date_format:
+        bad("递增规则的日期格式不能为空")
+    lower = min_value if min_value is not None else (start if start is not None else 1)
+    if max_value is not None and max_value < lower:
+        bad("递增规则的最大值不能小于最小值（未填最小值时取起始值）")
+    if rule.get("cycle") and max_value is None:
+        bad("递增规则开启循环时必须填写最大值")
+    pattern = rule.get("pattern", "{device_id}-{author}-{date}-{counter:03d}")
+    try:
+        parsed = list(Formatter().parse(pattern)) if isinstance(pattern, str) else None
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        bad("递增规则的模板不是合法的占位符模板")
+        return issues
+    fields: list[str] = []
+    for _literal, field_name, format_spec, _conversion in parsed:
+        if not field_name:
+            continue
+        name = field_name.split(".", 1)[0].split("[", 1)[0]
+        fields.append(name)
+        if name not in INCREMENT_PLACEHOLDERS:
+            bad(f"递增规则的模板含不支持的占位符：{{{name}}}")
+        if name == "counter" and format_spec and not COUNTER_FORMAT_PATTERN.fullmatch(
+            format_spec
+        ):
+            bad("递增规则的计数占位符必须写成 {counter} 或 {counter:03d} 的形态")
+    if "counter" not in fields:
+        bad("递增规则的模板必须包含 {counter}")
     return issues
 
 
@@ -444,15 +537,27 @@ class SmartAccessCanvasService:
         Raises:
             HTTPException: 标识不合法（400）、校验不通过（422）或版本已存在（409）。
         """
-        if not TEMPLATE_ID_PATTERN.match(payload.template_id):
+        if (
+            not TEMPLATE_ID_PATTERN.fullmatch(payload.template_id)
+            or payload.template_id in RESERVED_TEMPLATE_IDS
+        ):
             raise HTTPException(
                 status_code=400,
-                detail="模板 ID 只能为中文、字母、数字、-、_，长度 2 到 64",
+                detail="模板 ID 只能为中文、字母、数字、-、_，长度 2 到 64，且不能是保留字 new",
             )
-        if not TEMPLATE_VERSION_PATTERN.match(payload.template_version):
+        if (
+            not TEMPLATE_VERSION_PATTERN.fullmatch(payload.template_version)
+            or payload.template_version in {".", ".."}
+            or payload.template_version.endswith(".")
+        ):
             raise HTTPException(
                 status_code=400,
-                detail="模板版本只能为字母、数字、.、-、_，长度 1 到 32",
+                detail="模板版本只能为字母、数字、.、-、_，长度 1 到 32，且不能是 . 或 ..、不能以 . 结尾",
+            )
+        if (payload.graph.device_id or "") != payload.device_id:
+            raise HTTPException(
+                status_code=400,
+                detail="画布 JSON 的 device_id 与请求的 device_id 不一致",
             )
         result = self.validate(payload.device_id, payload.graph)
         if not result.ok:

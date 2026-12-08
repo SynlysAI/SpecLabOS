@@ -323,3 +323,75 @@ def test_validate_graph_reports_chain_error_without_field_checks() -> None:
 def test_next_version(version: str, expected: str) -> None:
     """三段数字版本升补丁号，其余追加 .1。"""
     assert next_version(version) == expected
+
+
+_VALID_RULE = {
+    "pattern": "{device_id}-{author}-{date}-{counter:03d}",
+    "start": 1,
+    "width": 3,
+    "sequence_key": "default",
+    "date_format": "%Y%m%d",
+    "min_value": None,
+    "max_value": None,
+    "cycle": False,
+}
+
+
+def _incrementing_graph(rule: dict) -> CanvasGraph:
+    """构造一个递增式输入节点带给定规则的单链画布。
+
+    Args:
+        rule: 覆盖在默认规则上的递增规则片段。
+
+    Returns:
+        画布。
+    """
+    return _graph(
+        [
+            _node("n1", "start"),
+            _node(
+                "n2",
+                "type",
+                viewId="main",
+                anchorId="样品编号",
+                inputMode="incrementing",
+                incrementRule={**_VALID_RULE, **rule},
+            ),
+            _node("n3", "end"),
+        ],
+        [_edge("n1", "n2"), _edge("n2", "n3")],
+    )
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"width": 0},
+        {"width": "abc"},
+        {"cycle": True},
+        {"cycle": True, "max_value": 0, "start": 1},
+        {"start": 5, "max_value": 3},
+        {"sequence_key": "  "},
+        {"pattern": "{device_id}-{dte}-{counter:03d}"},
+        {"pattern": "{device_id}-{date}"},
+        {"pattern": "{device_id}-{counter:xyz}"},
+    ],
+)
+def test_validate_graph_rejects_bad_increment_rule(rule: dict) -> None:
+    """递增规则与站端契约或运行时不兼容时，校验把问题记在 incrementRule 字段。"""
+    result = validate_graph(_incrementing_graph(rule), DEVICE)
+    assert not result.ok
+    assert any(issue.field == "incrementRule" for issue in result.issues)
+
+
+def test_validate_graph_accepts_valid_increment_rule() -> None:
+    """合法的递增规则（含站端支持的全部占位符）通过校验。"""
+    rule = {
+        "pattern": "{workflow_id}-{workflow_name}-{session}-{counter:04d}",
+        "start": 2,
+        "width": 4,
+        "max_value": 99,
+        "cycle": True,
+        "date_format": "%Y%m",
+    }
+    assert validate_graph(_incrementing_graph(rule), DEVICE).ok

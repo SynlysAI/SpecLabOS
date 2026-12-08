@@ -80,6 +80,11 @@ class SmartAccessRepository:
             }
         )
         if existing:
+            if existing.get("source") == "web":
+                raise SmartAccessTemplateVersionExists(
+                    f"{payload.template_id}@{payload.template_version} 已由平台创建，"
+                    "不能用站端发布覆盖"
+                )
             record["published_at"] = existing.get("published_at", now)
         else:
             record["published_at"] = now

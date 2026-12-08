@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Form, Input, Modal } from "antd";
 
 const TEMPLATE_ID_PATTERN = /^[\p{L}\p{N}_\-]{2,64}$/u;
-const TEMPLATE_VERSION_PATTERN = /^[A-Za-z0-9_.\-]{1,32}$/;
+const TEMPLATE_VERSION_PATTERN = /^(?!\.\.?$)[A-Za-z0-9_.\-]{1,32}$/;
 
 /**
  * 按名称生成模板 ID：保留中英文、数字、-、_，其余换成 -。
@@ -116,6 +116,12 @@ export default function SaveTemplateDialog({
           rules={[
             { required: true, message: "请输入模板 ID" },
             { pattern: TEMPLATE_ID_PATTERN, message: "只允许中文、字母、数字、-、_" },
+            {
+              validator: (_, value) =>
+                value === "new"
+                  ? Promise.reject(new Error("模板 ID 不能用保留字 new"))
+                  : Promise.resolve(),
+            },
           ]}
         >
           <Input disabled={!isNew} onChange={() => setIdTouched(true)} />
@@ -128,7 +134,7 @@ export default function SaveTemplateDialog({
           }
           rules={[
             { required: true, message: "请输入版本" },
-            { pattern: TEMPLATE_VERSION_PATTERN, message: "只允许字母、数字、.、-、_" },
+            { pattern: TEMPLATE_VERSION_PATTERN, message: "只允许字母、数字、.、-、_，且不能是 . 或 .." },
           ]}
         >
           <Input />

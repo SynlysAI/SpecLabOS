@@ -776,6 +776,11 @@ def test_canvas_template_marked_stale_after_device_republish(
         ("a\\b", "1.0.0"),
         ("wf", "1 0"),
         ("w", "1.0.0"),
+        ("ab\n", "1.0.0"),
+        ("ok", ".."),
+        ("ok", "."),
+        ("ok.", "1.0.0"),
+        ("new", "1.0.0"),
     ],
 )
 def test_canvas_save_rejects_unsafe_identifiers(
@@ -811,3 +816,130 @@ def test_canvas_save_rejects_unsafe_identifiers(
     )
     assert response.status_code == 400
     assert client.get("/api/smartaccess/templates").json()["items"] == []
+
+
+def test_canvas_save_rejects_graph_of_another_device(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """画布 JSON 的 device_id 与请求的 device_id 不一致时返回 400，且不落库。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    graph = _canvas_graph()
+    graph["device_id"] = "dev-other"
+
+    response = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_mismatch",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": graph,
+        },
+    )
+
+    assert response.status_code == 400
+    assert client.get("/api/smartaccess/templates").json()["items"] == []
+
+
+def test_canvas_save_returns_422_for_anchor_issues(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """校验不通过时保存返回 422，detail 是问题列表，且不落库。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    broken = _canvas_graph()
+    broken["nodes"][1]["data"]["anchorId"] = "不存在的锚点"
+
+    response = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_bad_anchor",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": broken,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["field"] == "anchorId"
+    assert client.get("/api/smartaccess/templates").json()["items"] == []
+
+
+def test_canvas_save_requires_device_control_permission(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """用户令牌没有该设备的 control 权限时，保存云端模板返回 403，且不落库。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    context = _install_auth_user(monkeypatch, "u_nobody", "nobody")
+
+    response = client.post(
+        "/api/smartaccess/canvas/save",
+        headers=context["headers"],
+        json={
+            "template_id": "wf_forbidden",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": _canvas_graph(),
+        },
+    )
+
+    assert response.status_code == 403
+    listing = client.get(
+        "/api/smartaccess/templates", headers=context["headers"]
+    ).json()["items"]
+    assert listing == []
+
+
+def test_station_publish_cannot_overwrite_platform_template(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """站端发布同「模板 ID + 版本 + 执行端」不能覆盖云端创建的模板；站端自己的模板仍可覆盖。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    saved = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_conflict",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "graph": _canvas_graph(),
+        },
+    )
+    assert saved.status_code == 200
+    station_payload = {
+        "template_id": "wf_conflict",
+        "template_version": "1.0.0",
+        "workflow_id": "wf_station",
+        "name": "站端想覆盖",
+        "anchor_profile": "dev-1",
+        "source_device_id": "pc-workstation",
+        "published_by": "station",
+        "workflow": _workflow_payload(),
+    }
+
+    response = client.post("/api/smartaccess/templates/publish", json=station_payload)
+
+    assert response.status_code == 409
+    stored = client.get("/api/smartaccess/templates").json()["items"]
+    assert [(item["template_id"], item["source"]) for item in stored] == [
+        ("wf_conflict", "web")
+    ]
+
+    own_payload = {**station_payload, "template_id": "wf_station_own"}
+    assert (
+        client.post("/api/smartaccess/templates/publish", json=own_payload).status_code
+        == 200
+    )
+    assert (
+        client.post("/api/smartaccess/templates/publish", json=own_payload).status_code
+        == 200
+    )

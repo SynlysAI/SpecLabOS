@@ -5453,3 +5453,40 @@ cd /e/github_project/SpecLabOS && git add docs/superpowers/plans/2026-12-07-smar
 git commit -m "文档：勾选画布编排实施计划的完成项"
 ```
 
+---
+
+## 附录 A：整分支最终审查后的修复（2026-12-08）
+
+最终审查结论为「修复后可合并」，两条 Important 均由控制器裁决采纳，并顺带收掉几处同一改动面上的小项。本节记录修复内容，作为对上文各任务的补充；上文已勾选的步骤不回改。
+
+### A.1 标识校验按整串匹配（Important 1）
+
+`backend/app/services/smartaccess_canvas_service.py` 的 `save`：
+
+- `TEMPLATE_ID_PATTERN` / `TEMPLATE_VERSION_PATTERN` 改用 `fullmatch`（Python 的 `$` 会匹配尾换行之前的位置，`"ab\n"` 此前能通过）。
+- 版本额外拒绝 `.`、`..` 与以 `.` 结尾的值；模板 ID 额外拒绝保留字 `new`（与画板路由 `/smartaccess-canvas/new` 冲突）。
+- 画布 JSON 的 `device_id` 必须等于请求的 `device_id`，否则 400（此前 `graph_to_workflow` 取的是画布里的值，直接调接口会存下 `anchor_profile` 为空的不可变版本）。
+
+### A.2 递增规则与站端对齐（Important 2）
+
+`_validate_type_node` 在键白名单之后调用新增的 `_validate_increment_rule(rule, node)`，问题记在 `incrementRule` 字段：
+
+- `start` ≥ 0、`width` ≥ 1、`min_value` / `max_value` ≥ 0 且必须是整数（布尔值不算）；
+- `sequence_key`、`date_format` 非空；
+- `max_value` ≥ `min_value`（未填时取 `start`）；开启 `cycle` 必须有 `max_value`；
+- `pattern` 必须能被 `string.Formatter` 解析，必须包含 `{counter}`，占位符只能是 `device_id`、`author`、`date`、`counter`、`workflow_id`、`workflow_name`、`session`，计数占位符的格式只能是 `0?\d*d`。
+
+对应站端：契约 `WorkflowIncrementRule`（`workflow.py`）会直接拒绝前两类；占位符错误则要到编排器渲染时才抛 `KeyError` / `ValueError`，那时前序步骤已在仪器软件上真实执行。前端的 `IncrementRuleDialog` 给「最大值」与「循环」加同样的规则做即时提示。
+
+### A.3 顺带收掉的小项
+
+- 站端「发布模板」不能覆盖云端创建的模板：`SmartAccessRepository.publish_template` 发现已有记录 `source == "web"` 时抛 `SmartAccessTemplateVersionExists`，服务层映射为 409。站端自己发布的模板仍允许覆盖同一版本。
+- OCR 匹配方式去掉「不判断」选项（`nodeLibrary.js` 的 `OCR_MATCH_MODES`）：站端会把 OCR 的 `none` 改写成 `not_empty`，选项与实际行为不符。后端仍接受 `none`。
+- 保存窗口（`SaveTemplateDialog.jsx`）的版本正则同步拒绝 `.`、`..`，模板 ID 拒绝保留字 `new`。
+
+### A.4 测试与验证
+
+- `tests/test_smartaccess_canvas_service.py`：递增规则的 9 组非法取值各报 `incrementRule`；一组完整合法规则通过。
+- `tests/test_smartaccess_routes.py`：不安全标识参数化补 `("ab\n", "1.0.0")`、`("ok", "..")`、`("ok", ".")`、`("ok.", "1.0.0")`、`("new", "1.0.0")`；新增画布设备不一致 400、`/canvas/save` 无 control 权限 403、校验不通过 422、站端发布不能覆盖云端模板 409（且覆盖站端自己的模板仍为 200）。
+- 后端全量测试；前端 `npm run build`，并重跑任务 5 Step 3 的 Node 验证脚本。
+

@@ -172,7 +172,7 @@
 - **`type`**：`value` 非空；`inputMode` 取 `free` 或 `incrementing`。
 - **`hotkey`**：`value` 非空。
 - **`ocr`**：`matchMode` 取 `contains`、`equals`、`regex`、`not_empty`、`none`；取前三者时 `expectedText` 必填，`expectedCandidates` 可选；`regex` 必须能编译。这一条与站端的判定保持一致，避免平台放行而站端拒绝。
-- **`incrementRule`**：只允许包含 `pattern`、`start`、`width`、`sequence_key`、`date_format`、`min_value`、`max_value`、`cycle`。
+- **`incrementRule`**：只允许包含 `pattern`、`start`、`width`、`sequence_key`、`date_format`、`min_value`、`max_value`、`cycle`；并且要与站端契约和站端运行时一致，问题记在 `incrementRule` 字段——`start` ≥ 0、`width` ≥ 1、`min_value` / `max_value` ≥ 0 且必须是整数；`sequence_key`、`date_format` 非空；`max_value` ≥ `min_value`（未填时取 `start`）；开启 `cycle` 必须有 `max_value`；`pattern` 必须包含 `{counter}`，占位符只能是 `device_id`、`author`、`date`、`counter`、`workflow_id`、`workflow_name`、`session`，计数占位符只能写成 `{counter}` 或 `{counter:03d}` 的形态。站端契约会直接拒绝不合法的规则，而占位符错误要到运行时才暴露——那时前序步骤已经在仪器软件上执行过。
 - **数值**：`waitSeconds`、`timeoutSeconds` 不小于 0 且不大于 3600；`pollIntervalSeconds` 不小于 0.1。
 
 读取锚点时，可用锚点 = `views` 中所选视图的 `anchors`；若 `views` 为空而顶层 `anchors` 非空，则顶层锚点视为属于 `main` 视图。
@@ -189,10 +189,12 @@
 
 保存规则：
 
-- `template_id`：2 到 64 个字符，只允许中文、字母、数字、`-`、`_`。站端会把它当目录名。
-- `template_version`：1 到 32 个字符，只允许字母、数字、`.`、`-`、`_`。前端默认给 `1.0.0`；编辑已有模板时默认给 `next_version(当前版本)`。
+- `template_id`：2 到 64 个字符，只允许中文、字母、数字、`-`、`_`，按整串匹配（不接受首尾换行等不可见字符）；`new` 是画板路由的保留字，不能用。站端会把它当目录名。
+- `template_version`：1 到 32 个字符，只允许字母、数字、`.`、`-`、`_`，按整串匹配；不能是 `.`、`..`，也不能以 `.` 结尾——这类值在浏览器地址里会被规范化，记录存下来就管理不了。
+- 画布 JSON 的 `device_id` 必须与请求的 `device_id` 一致，否则 400。
 - 模板的 `source_device_id` 取设备的 `node_id`，`anchor_profile` 取设备 ID。
-- 同「模板 ID + 版本 + 执行端」已存在时返回 409，响应体带 `next_version`。
+- 同「模板 ID + 版本 + 执行端」已存在时返回 409，响应体带 `next_version`。反向同样受保护：站端用「发布模板」接口提交同「模板 ID + 版本 + 执行端」时，若已有记录是云端创建的（`source = web`），返回 409，不覆盖；站端自己发布的模板仍按原有行为允许覆盖同一版本。
+- 前端的保存窗口与递增规则弹窗用同样的规则做即时提示。OCR 匹配方式只提供 包含 / 完全相等 / 正则 / 非空 四项：站端会把「不判断」改写成「非空」，提供这个选项只会误导。
 - `stale`：模板的 `anchors_revision` 与设备的 `anchors_revision` 都非空且不相等时为真。
 
 ### 6.4 权限

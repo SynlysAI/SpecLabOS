@@ -28,7 +28,6 @@ export const OCR_MATCH_MODES = [
   { value: "equals", label: "完全相等" },
   { value: "regex", label: "正则" },
   { value: "not_empty", label: "非空" },
-  { value: "none", label: "不判断" },
 ];
 
 const OCR_MATCH_LABELS = Object.fromEntries(
