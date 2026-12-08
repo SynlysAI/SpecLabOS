@@ -1,24 +1,107 @@
+/* SmartAccess 画板：全屏画布编辑器的样式。 */
+
 .sa-canvas-page {
+  --sa-canvas-primary: #1f5eff;
+  --sa-canvas-border: #dce1e8;
+  --sa-canvas-muted: #667085;
+  --sa-canvas-mono: Consolas, "SF Mono", "Courier New", monospace;
   position: fixed;
   inset: 0;
   z-index: 100;
   display: flex;
   flex-direction: column;
-  background: #f4f6fa;
+  color: #1f2937;
+  background: #f4f6f8;
 }
 
-.sa-canvas-topbar {
+/* ---------- 顶栏：深色标题条 + 白色工具栏 ---------- */
+
+.sa-canvas-header {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.sa-canvas-header__strip {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 56px;
-  padding: 0 16px;
-  background: #fff;
-  border-bottom: 1px solid #e5e8ef;
+  height: 40px;
+  padding: 0 12px;
+  color: #e6ebf3;
+  background: #0f1b2d;
 }
 
-.sa-canvas-topbar__spacer {
+.sa-canvas-header__back.ant-btn {
+  color: #c7d2e3;
+}
+
+.sa-canvas-header__back.ant-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sa-canvas-header__crumb {
+  font-size: 12.5px;
+  color: #aab8cc;
+  letter-spacing: 0.01em;
+}
+
+.sa-canvas-header__spacer {
   flex: 1;
+}
+
+.sa-canvas-header__badge {
+  max-width: 46vw;
+  padding: 1px 10px;
+  overflow: hidden;
+  font-size: 12px;
+  color: #dbe6f5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  font-family: var(--sa-canvas-mono);
+}
+
+.sa-canvas-header__badge.is-draft {
+  color: #fcd9a8;
+  border-color: rgba(252, 217, 168, 0.36);
+  font-family: inherit;
+}
+
+.sa-canvas-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 50px;
+  padding: 0 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--sa-canvas-border);
+}
+
+.sa-canvas-toolbar__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sa-canvas-toolbar__title {
+  font-size: 14.5px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sa-canvas-toolbar__meta {
+  font-size: 12px;
+  color: var(--sa-canvas-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sa-canvas-body {
@@ -27,73 +110,121 @@
   min-height: 0;
 }
 
+/* ---------- 左侧节点库 ---------- */
+
 .sa-canvas-palette {
-  width: 208px;
-  padding: 12px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 228px;
   background: #fff;
-  border-right: 1px solid #e5e8ef;
+  border-right: 1px solid var(--sa-canvas-border);
 }
 
-.sa-canvas-palette__title {
-  margin-bottom: 8px;
-  font-weight: 600;
+.sa-canvas-palette__scroll {
+  flex: 1;
+  padding: 10px 10px 12px;
+  overflow-y: auto;
 }
 
 .sa-canvas-palette__group {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .sa-canvas-palette__group-title {
-  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 6px;
   font-size: 12px;
-  color: #6b7280;
+  font-weight: 650;
+}
+
+.sa-canvas-palette__group-title small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: #98a2b3;
+  font-family: var(--sa-canvas-mono);
+}
+
+.sa-canvas-palette__mark {
+  width: 8px;
+  height: 8px;
+  background: var(--group-color);
+  border-radius: 2px;
 }
 
 .sa-canvas-palette__item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  margin-bottom: 4px;
-  font-size: 13px;
-  background: #f7f8fc;
+  gap: 9px;
+  padding: 7px 9px;
+  margin-bottom: 2px;
   border: 1px solid transparent;
   border-radius: 8px;
   cursor: grab;
+  user-select: none;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
 }
 
 .sa-canvas-palette__item:hover {
-  border-color: #1f5eff;
+  background: color-mix(in srgb, var(--group-color) 7%, #fff);
+  border-color: color-mix(in srgb, var(--group-color) 24%, #fff);
 }
 
-.sa-canvas-palette__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #0d4f8c;
+.sa-canvas-palette__item:active {
+  cursor: grabbing;
 }
 
-.sa-canvas-palette__dot[data-group="input"] {
-  background: #c2410c;
+/* 浅色底 + 分类色描边的图标块，比纯色块更轻。 */
+.sa-canvas-palette__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--group-color);
+  background: color-mix(in srgb, var(--group-color) 11%, #fff);
+  border: 1px solid color-mix(in srgb, var(--group-color) 20%, #fff);
+  border-radius: 8px;
 }
 
-.sa-canvas-palette__dot[data-group="vision"] {
-  background: #6d28d9;
+.sa-canvas-palette__texts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.sa-canvas-palette__dot[data-group="flow"] {
-  background: #0f766e;
+.sa-canvas-palette__name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.sa-canvas-palette__desc {
+  font-size: 11px;
+  color: var(--sa-canvas-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sa-canvas-palette__hint {
-  margin-top: 12px;
-  font-size: 12px;
+  flex: none;
+  padding: 10px 14px;
+  font-size: 11.5px;
   line-height: 1.6;
-  color: #9ca3af;
+  color: #98a2b3;
+  border-top: 1px dashed var(--sa-canvas-border);
 }
 
+/* ---------- 画布 ---------- */
+
 .sa-canvas-canvas {
+  position: relative;
   flex: 1;
   min-width: 0;
 }
@@ -101,103 +232,219 @@
 .sa-canvas-flow {
   width: 100%;
   height: 100%;
+  background: #f4f6f8;
 }
+
+.sa-canvas-flow .react-flow__controls {
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(23, 35, 58, 0.12);
+}
+
+.sa-canvas-flow .react-flow__minimap {
+  pointer-events: none;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(23, 35, 58, 0.12);
+}
+
+/* 连线：平滑曲线、流动虚线、细箭头（与参考画板一致）。 */
+.sa-canvas-flow .react-flow__edge-path {
+  stroke: #a9b4c4;
+  stroke-width: 2;
+}
+
+.sa-canvas-flow .react-flow__edge:hover .react-flow__edge-path {
+  stroke: #64748b;
+}
+
+.sa-canvas-flow .react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--sa-canvas-primary);
+}
+
+.sa-canvas-flow .react-flow__connection-path {
+  stroke: var(--sa-canvas-primary);
+  stroke-width: 2;
+  stroke-dasharray: 6;
+}
+
+/* ---------- 起止节点 ---------- */
 
 .sa-canvas-terminal {
-  padding: 6px 14px;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: #fff;
-  background: #0f766e;
+  background: var(--node-color);
   border-radius: 999px;
+  box-shadow: 0 1px 3px rgba(23, 35, 58, 0.14);
 }
 
+.sa-canvas-terminal.is-selected {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--node-color) 22%, transparent),
+    0 1px 3px rgba(23, 35, 58, 0.14);
+}
+
+/* ---------- 动作节点卡片 ---------- */
+
 .sa-canvas-node {
-  width: 268px;
+  width: 252px;
   font-size: 12px;
   background: #fff;
-  border: 1px solid #d9dde6;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(31, 41, 55, 0.06);
+  border: 1px solid var(--sa-canvas-border);
+  border-radius: 9px;
+  box-shadow: 0 1px 3px rgba(23, 35, 58, 0.08);
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+
+.sa-canvas-node:hover {
+  box-shadow: 0 3px 10px rgba(23, 35, 58, 0.12);
 }
 
 .sa-canvas-node.is-selected {
-  border-color: #1f5eff;
-  box-shadow: 0 0 0 2px rgba(31, 94, 255, 0.18);
+  border-color: var(--node-color);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--node-color) 14%, transparent),
+    0 6px 16px rgba(23, 35, 58, 0.14);
 }
 
-.sa-canvas-node.has-error {
-  border-color: #ff4d4f;
+.sa-canvas-node.has-error:not(.is-selected) {
+  border-color: #e5484d;
 }
 
+.sa-canvas-node.has-error.is-selected {
+  border-color: #e5484d;
+  box-shadow:
+    0 0 0 3px rgba(229, 72, 77, 0.16),
+    0 6px 16px rgba(23, 35, 58, 0.14);
+}
+
+/* 头部按动作所属分组染一层浅色底。 */
 .sa-canvas-node__header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 10px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--node-color) 7%, #fff);
+  border-bottom: 1px solid #edf0f4;
+  border-radius: 8px 8px 0 0;
 }
 
-.sa-canvas-node__badge {
+.sa-canvas-node__icon {
+  display: grid;
   flex: none;
-  padding: 1px 6px;
-  font-size: 11px;
-  color: #1f5eff;
-  background: #eef3ff;
-  border-radius: 6px;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--node-color);
+  background: #fff;
+  border: 1px solid color-mix(in srgb, var(--node-color) 24%, #fff);
+  border-radius: 7px;
 }
 
-.sa-canvas-node__summary {
+.sa-canvas-node__texts {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sa-canvas-node__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.sa-canvas-node__summary {
+  font-size: 11px;
+  color: var(--sa-canvas-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--sa-canvas-mono);
+}
+
 .sa-canvas-node__seq {
+  display: grid;
   flex: none;
-  min-width: 18px;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
   padding: 0 5px;
   font-size: 11px;
+  font-weight: 600;
   color: #fff;
-  text-align: center;
-  background: #1f2937;
-  border-radius: 9px;
+  background: #17233a;
+  border-radius: 999px;
+  font-family: var(--sa-canvas-mono);
 }
 
 .sa-canvas-node__close {
+  display: grid;
   flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  color: #9ca3af;
+  color: #98a2b3;
   background: transparent;
   border: 0;
+  border-radius: 50%;
   cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    color 0.12s,
+    background 0.12s;
+}
+
+.sa-canvas-node:hover .sa-canvas-node__close,
+.sa-canvas-node.is-selected .sa-canvas-node__close {
+  opacity: 1;
 }
 
 .sa-canvas-node__close:hover {
-  color: #ff4d4f;
+  color: #e5484d;
+  background: rgba(229, 72, 77, 0.1);
 }
 
 .sa-canvas-node__issue {
-  padding: 2px 10px;
-  font-size: 12px;
-  color: #cf1322;
+  padding: 3px 11px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #b42318;
+  background: #fff5f4;
 }
 
 .sa-canvas-node__form {
-  padding: 4px 10px 10px;
-  border-top: 1px solid #eef0f5;
+  padding: 10px 11px 12px;
+  background: #fff;
+  border-top: 1px dashed #e6e9ef;
+  border-radius: 0 0 8px 8px;
 }
 
 .sa-canvas-field {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 7px;
 }
 
 .sa-canvas-field__label {
   flex: none;
-  width: 92px;
-  color: #4b5563;
+  width: 88px;
+  font-size: 12px;
+  color: #475467;
 }
 
 .sa-canvas-field__control {
@@ -205,24 +452,59 @@
   min-width: 0;
 }
 
+/* 连接点：白底 + 分组色描边，移到卡片外侧，悬停有一圈光晕。 */
+.sa-canvas-node .react-flow__handle.sa-canvas-handle,
+.sa-canvas-terminal .react-flow__handle.sa-canvas-handle {
+  width: 11px;
+  height: 11px;
+  background: #fff;
+  border: 2.5px solid var(--node-color);
+}
+
+.sa-canvas-node .react-flow__handle-left,
+.sa-canvas-terminal .react-flow__handle-left {
+  left: -18px;
+}
+
+.sa-canvas-node .react-flow__handle-right,
+.sa-canvas-terminal .react-flow__handle-right {
+  right: -18px;
+}
+
+.sa-canvas-node .react-flow__handle.sa-canvas-handle:hover,
+.sa-canvas-terminal .react-flow__handle.sa-canvas-handle:hover {
+  border-color: var(--sa-canvas-primary);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--sa-canvas-primary) 15%, transparent);
+}
+
+/* ---------- 底部校验条 ---------- */
+
 .sa-canvas-validation {
   position: absolute;
   bottom: 18px;
   left: 50%;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 16px;
-  font-size: 13px;
-  color: #0f766e;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #067a5e;
+  white-space: nowrap;
   background: #fff;
   border: 1px solid #b7e4dd;
   border-radius: 999px;
   transform: translateX(-50%);
-  box-shadow: 0 4px 12px rgba(31, 41, 55, 0.08);
+  box-shadow: 0 4px 12px rgba(23, 35, 58, 0.1);
 }
 
 .sa-canvas-validation.has-issues {
-  color: #cf1322;
-  border-color: #ffccc7;
+  color: #b42318;
+  border-color: #ffd0cc;
 }
+
+/* ---------- 选设备弹窗 ---------- */
 
 .sa-canvas-picker__group-title {
   margin: 12px 0 6px;
@@ -244,7 +526,8 @@
 }
 
 .sa-canvas-picker__item.is-selected {
-  border-color: #1f5eff;
+  background: color-mix(in srgb, var(--sa-canvas-primary) 6%, #fff);
+  border-color: color-mix(in srgb, var(--sa-canvas-primary) 40%, #fff);
 }
 
 .sa-canvas-picker__item.is-disabled {
@@ -267,12 +550,6 @@
   padding: 12px;
   font-size: 12px;
   color: #9ca3af;
-}
-
-.react-flow__handle.sa-canvas-handle {
-  width: 10px;
-  height: 10px;
-  background: #1f5eff;
 }
 
 .sa-canvas-center {

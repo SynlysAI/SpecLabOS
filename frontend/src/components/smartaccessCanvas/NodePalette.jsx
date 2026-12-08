@@ -1,4 +1,5 @@
 import React from "react";
+import NodeIcon from "./nodeIcons";
 import { ACTION_GROUPS, NODE_META } from "./nodeLibrary";
 
 /**
@@ -14,26 +15,45 @@ import { ACTION_GROUPS, NODE_META } from "./nodeLibrary";
 export default function NodePalette({ onAdd, onDragStart }) {
   return (
     <aside className="sa-canvas-palette">
-      <div className="sa-canvas-palette__title">节点库</div>
-      {ACTION_GROUPS.map((group) => (
-        <div key={group.key} className="sa-canvas-palette__group">
-          <div className="sa-canvas-palette__group-title">{group.label}</div>
-          {group.items.map((type) => (
-            <div
-              key={type}
-              className="sa-canvas-palette__item"
-              draggable
-              onDragStart={(event) => onDragStart(event, type)}
-              onClick={() => onAdd(type)}
-            >
-              <span className="sa-canvas-palette__dot" data-group={group.key} />
-              <span>{NODE_META[type].label}</span>
+      <div className="sa-canvas-palette__scroll">
+        {ACTION_GROUPS.map((group) => (
+          <div
+            key={group.key}
+            className="sa-canvas-palette__group"
+            style={{ "--group-color": group.color }}
+          >
+            <div className="sa-canvas-palette__group-title">
+              <span className="sa-canvas-palette__mark" />
+              {group.label}
+              <small>{group.items.length}</small>
             </div>
-          ))}
-        </div>
-      ))}
+            {group.items.map((type) => {
+              const meta = NODE_META[type];
+              return (
+                <div
+                  key={type}
+                  className="sa-canvas-palette__item"
+                  draggable
+                  title={`${meta.label}：${meta.description}`}
+                  onDragStart={(event) => onDragStart(event, type)}
+                  onClick={() => onAdd(type)}
+                >
+                  <span className="sa-canvas-palette__icon">
+                    <NodeIcon name={meta.icon} size={15} />
+                  </span>
+                  <span className="sa-canvas-palette__texts">
+                    <span className="sa-canvas-palette__name">{meta.label}</span>
+                    <span className="sa-canvas-palette__desc">{meta.description}</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
       <div className="sa-canvas-palette__hint">
         点击或拖入画布添加，新节点接到链路末尾；每个节点一进一出。
+        点节点卡片展开参数，再点一次收起。
       </div>
     </aside>
   );

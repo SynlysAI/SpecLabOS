@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Alert, Button, Space, Spin, Tag, Typography, message } from "antd";
+import { Alert, Button, Space, Spin, message } from "antd";
 import {
   ApartmentOutlined,
   ArrowLeftOutlined,
+  CheckCircleFilled,
   CheckCircleOutlined,
   CompressOutlined,
+  ExclamationCircleOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
 import CanvasEditor from "../components/smartaccessCanvas/CanvasEditor";
@@ -312,69 +314,79 @@ export default function SmartAccessCanvasPage() {
 
   return (
     <div className="sa-canvas-page">
-      <header className="sa-canvas-topbar">
-        <Button
-          type="text"
-          icon={<ArrowLeftOutlined />}
-          onClick={() => navigate(TEMPLATES_ROUTE)}
-        >
-          返回
-        </Button>
-        <Typography.Title level={5} style={{ margin: 0 }}>
-          {title}
-        </Typography.Title>
-        {detail ? (
-          <Tag color="blue">
-            {detail.template_id}@{detail.template_version}
-          </Tag>
-        ) : editable ? (
-          <Tag>未保存</Tag>
-        ) : null}
-        {device ? (
-          <Typography.Text type="secondary">
-            设备：{device.name || device.device_id}
-          </Typography.Text>
-        ) : null}
-        <div className="sa-canvas-topbar__spacer" />
-        <Space>
-          {editable && (
-            <Button
-              icon={<ApartmentOutlined />}
-              onClick={() => editorRef.current?.autoLayout()}
-            >
-              自动布局
-            </Button>
-          )}
+      <header className="sa-canvas-header">
+        <div className="sa-canvas-header__strip">
           <Button
-            icon={<CompressOutlined />}
-            onClick={() => editorRef.current?.fitView({ padding: 0.25, duration: 300 })}
+            className="sa-canvas-header__back"
+            type="text"
+            size="small"
+            icon={<ArrowLeftOutlined />}
+            onClick={() => navigate(TEMPLATES_ROUTE)}
           >
-            适配画布
+            返回
           </Button>
-          {editable && (
-            <Button icon={<CheckCircleOutlined />} onClick={handleValidate}>
-              校验
-            </Button>
-          )}
-          {!editable && (
+          <span className="sa-canvas-header__crumb">工作流中心 / SmartAccess 画板</span>
+          <div className="sa-canvas-header__spacer" />
+          {detail ? (
+            <span className="sa-canvas-header__badge" title={`${detail.template_id}@${detail.template_version}`}>
+              {detail.template_id}@{detail.template_version}
+            </span>
+          ) : editable ? (
+            <span className="sa-canvas-header__badge is-draft">未保存</span>
+          ) : null}
+        </div>
+        <div className="sa-canvas-toolbar">
+          <div className="sa-canvas-toolbar__heading">
+            <span className="sa-canvas-toolbar__title" title={title}>
+              {title}
+            </span>
+            {device ? (
+              <span className="sa-canvas-toolbar__meta">
+                设备：{device.name || device.device_id}
+              </span>
+            ) : null}
+          </div>
+          <div className="sa-canvas-header__spacer" />
+          <Space size={8}>
+            {editable && (
+              <Button
+                icon={<ApartmentOutlined />}
+                onClick={() => editorRef.current?.autoLayout()}
+              >
+                自动布局
+              </Button>
+            )}
             <Button
-              type="primary"
-              disabled={unsupported}
-              title={unsupported ? "该模板含画布无法表达的内容" : ""}
-              onClick={startCopy}
+              icon={<CompressOutlined />}
+              onClick={() => editorRef.current?.fitView({ padding: 0.25, duration: 300 })}
             >
-              另存为云端副本
+              适配画布
             </Button>
-          )}
-          {editable && (
-            <Button onClick={() => navigate(TEMPLATES_ROUTE)}>取消</Button>
-          )}
-          {editable && (
-            <Button type="primary" icon={<SaveOutlined />} onClick={handleSaveClick}>
-              保存
-            </Button>
-          )}
-        </Space>
+            {editable && (
+              <Button icon={<CheckCircleOutlined />} onClick={handleValidate}>
+                校验
+              </Button>
+            )}
+            {!editable && (
+              <Button
+                type="primary"
+                disabled={unsupported}
+                title={unsupported ? "该模板含画布无法表达的内容" : ""}
+                onClick={startCopy}
+              >
+                另存为云端副本
+              </Button>
+            )}
+            {editable && (
+              <Button onClick={() => navigate(TEMPLATES_ROUTE)}>取消</Button>
+            )}
+            {editable && (
+              <Button type="primary" icon={<SaveOutlined />} onClick={handleSaveClick}>
+                保存
+              </Button>
+            )}
+          </Space>
+        </div>
       </header>
       {unsupported && (
         <Alert
@@ -424,6 +436,11 @@ export default function SmartAccessCanvasPage() {
             }
           }}
         >
+          {issues.length ? (
+            <ExclamationCircleOutlined />
+          ) : serverOk ? (
+            <CheckCircleFilled />
+          ) : null}
           {structureIssue
             ? structureIssue.message
             : issues.length
