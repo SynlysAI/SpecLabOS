@@ -1,10 +1,12 @@
 """SmartAccess 服务测试。"""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
 
+from app.core.config import get_settings
 from app.repositories.data_asset_repository import DataAssetRepository
 from app.repositories.smartaccess_repository import SmartAccessRepository
 from app.schemas.smartaccess import (
@@ -533,3 +535,60 @@ def test_append_event_is_idempotent_per_run(fake_database) -> None:
     )
     assert first_stored["status"] == "running"
     assert second_stored["status"] == "completed"
+
+
+def test_create_run_message_carries_expiry_and_run_carries_template_source(
+    fake_database,
+) -> None:
+    """下发消息带 expires_at；运行记录与列表带模板来源。"""
+    settings = get_settings().smartaccess
+    repository = SmartAccessRepository(fake_database)
+    publisher = FakePublisher()
+    service = SmartAccessService(
+        repository=repository,
+        publisher=publisher,
+        data_repository=DataAssetRepository(fake_database),
+    )
+    now = datetime.now(timezone.utc).isoformat()
+    repository.insert_template(
+        {
+            "template_id": "tpl_web",
+            "template_version": "1.0.0",
+            "workflow_id": "tpl_web",
+            "name": "云端模板",
+            "description": "",
+            "anchor_profile": "dev-1",
+            "source_device_id": "pc-1",
+            "source": "web",
+            "status": "published",
+            "step_count": 1,
+            "workflow": _workflow_payload(),
+            "published_by": "xiaoxu",
+            "created_by": "xiaoxu",
+            "published_at": now,
+            "updated_at": now,
+            "anchors_revision": "sha256:a",
+        }
+    )
+
+    before = datetime.now(timezone.utc)
+    run = service.create_run(
+        SmartAccessRunCreateRequest(
+            template_id="tpl_web",
+            template_version="1.0.0",
+            smartaccess_node_id="pc-1",
+            target_device_id="dev-1",
+        )
+    )
+
+    message = publisher.messages[-1]
+    expires_at = datetime.fromisoformat(message["expires_at"])
+    assert expires_at.tzinfo is not None
+    assert (
+        timedelta(0)
+        < expires_at - before
+        <= timedelta(seconds=settings.queued_timeout_seconds + 5)
+    )
+    assert run["template_source"] == "web"
+    assert service.get_run(run["run_id"])["template_source"] == "web"
+    assert service.list_runs()[0]["template_source"] == "web"

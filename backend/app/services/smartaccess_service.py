@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from app.core.config import get_settings
 from app.core.datetime_utils import format_datetime
 from app.repositories.data_asset_repository import DataAssetRepository
+from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepository
 from app.repositories.smartaccess_repository import (
     SmartAccessRepository,
     SmartAccessRunNotFoundError,
@@ -139,6 +140,7 @@ class SmartAccessService:
         repository: SmartAccessRepository,
         publisher,
         data_repository: DataAssetRepository | None = None,
+        device_repository: SmartAccessDeviceRepository | None = None,
     ) -> None:
         """初始化服务。
 
@@ -146,10 +148,12 @@ class SmartAccessService:
             repository: SmartAccess 仓储。
             publisher: SmartAccess MQ 发布器。
             data_repository: SmartDataHub 数据资产仓储，用于任务数据结果关联。
+            device_repository: SmartAccess 设备仓储，用于判断模板是否待复核。
         """
         self._repository = repository
         self._publisher = publisher
         self._data_repository = data_repository
+        self._device_repository = device_repository
 
     def publish_template(self, payload: SmartAccessTemplatePublishRequest) -> dict:
         """发布 SmartAccess 模板。
@@ -170,6 +174,7 @@ class SmartAccessService:
         device_id: str | None = None,
         source_device_id: str | None = None,
         status: str | None = None,
+        source: str | None = None,
     ) -> list[dict]:
         """查询模板列表。
 
@@ -178,19 +183,19 @@ class SmartAccessService:
             device_id: 兼容旧参数，按锚点配置 ID 过滤。
             source_device_id: 发布模板的 SmartAccess 执行端 ID。
             status: 模板状态。
+            source: 模板来源，smartaccess 为站端发布，web 为云端创建。
 
         Returns:
-            模板列表。
+            模板列表，不带画布布局。
         """
         records = self._repository.list_templates(
             keyword,
             device_id,
             source_device_id,
             status,
+            source,
         )
-        for item in records:
-            item["published_at"] = format_datetime(item.get("published_at"))
-        return records
+        return [self._present_template(dict(item), include_layout=False) for item in records]
 
     def get_template(
         self,
@@ -206,7 +211,10 @@ class SmartAccessService:
             source_device_id: 发布模板的执行端 ID；提供时优先匹配该执行端的记录。
 
         Returns:
-            模板记录。
+            模板记录，含画布布局。
+
+        Raises:
+            HTTPException: 模板不存在时抛出。
         """
         template = self._repository.get_template(
             template_id,
@@ -215,8 +223,7 @@ class SmartAccessService:
         )
         if template is None:
             raise HTTPException(status_code=404, detail="SmartAccess 模板不存在")
-        template["published_at"] = format_datetime(template.get("published_at"))
-        return template
+        return self._present_template(template, include_layout=True)
 
     def delete_template(
         self,
@@ -287,6 +294,7 @@ class SmartAccessService:
                 "workflow": run["workflow_snapshot"],
                 "requested_by": run["requested_by"],
                 "requested_at": run["requested_at"],
+                "expires_at": self._expires_at(),
             }
         )
         return run
@@ -312,6 +320,7 @@ class SmartAccessService:
                     item.get("started_at") or item.get("requested_at")
                 ),
                 "source": "smartaccess",
+                "template_source": item.get("template_source") or "smartaccess",
             }
             for item in records
         ]
@@ -360,6 +369,7 @@ class SmartAccessService:
             "trigger_source": "smartaccess",
             "operator_name": record.get("requested_by", "system"),
             "source": "smartaccess",
+            "template_source": record.get("template_source") or "smartaccess",
             "template_id": record.get("template_id", ""),
             "template_version": record.get("template_version", ""),
             "smartaccess_node_id": record.get("smartaccess_node_id", ""),
@@ -550,3 +560,50 @@ class SmartAccessService:
             self._repository.append_event(run_id, payload)
         except SmartAccessRunNotFoundError:
             logger.warning("超时清理时运行 %s 不存在，已跳过", run_id)
+
+    def _present_template(self, template: dict, *, include_layout: bool) -> dict:
+        """整理模板记录的展示字段。
+
+        Args:
+            template: 模板记录。
+            include_layout: 是否保留画布布局。
+
+        Returns:
+            补齐 source、stale 并格式化发布时间的模板记录。
+        """
+        template.setdefault("source", "smartaccess")
+        template["stale"] = self._is_stale(template)
+        template["published_at"] = format_datetime(template.get("published_at"))
+        if not include_layout:
+            template.pop("layout", None)
+        return template
+
+    def _is_stale(self, template: dict) -> bool:
+        """判断模板引用的锚点版本是否已被设备的新发布取代。
+
+        Args:
+            template: 模板记录。
+
+        Returns:
+            模板与设备都记录了锚点版本且不相等时为 True。
+        """
+        if self._device_repository is None:
+            return False
+        template_revision = str(template.get("anchors_revision") or "")
+        if not template_revision:
+            return False
+        device = self._device_repository.get_device(
+            str(template.get("anchor_profile") or "")
+        )
+        device_revision = str((device or {}).get("anchors_revision") or "")
+        return bool(device_revision and device_revision != template_revision)
+
+    def _expires_at(self) -> str:
+        """计算下发消息的过期时间。
+
+        Returns:
+            当前时间加排队超时后的带时区 ISO 8601 文本。
+        """
+        timeout = int(get_settings().smartaccess.queued_timeout_seconds)
+        moment = datetime.now(timezone.utc) + timedelta(seconds=timeout)
+        return moment.isoformat()

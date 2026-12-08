@@ -1,12 +1,21 @@
 """SmartAccess 画布编排：单链判定、校验与工作流转换。"""
 
 import re
+from datetime import datetime, timezone
 from typing import Any
 
+from fastapi import HTTPException
+
+from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepository
+from app.repositories.smartaccess_repository import (
+    SmartAccessRepository,
+    SmartAccessTemplateVersionExists,
+)
 from app.schemas.smartaccess_canvas import (
     CanvasGraph,
     CanvasIssue,
     CanvasNode,
+    CanvasSaveRequest,
     CanvasValidationResponse,
 )
 
@@ -374,3 +383,118 @@ def _to_number(value: Any, default: float) -> float:
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _now_text() -> str:
+    """返回当前 UTC ISO 时间文本。
+
+    Returns:
+        当前时间文本。
+    """
+    return datetime.now(timezone.utc).isoformat()
+
+
+class SmartAccessCanvasService:
+    """画布编排的校验与保存服务。"""
+
+    def __init__(
+        self,
+        template_repository: SmartAccessRepository,
+        device_repository: SmartAccessDeviceRepository,
+    ) -> None:
+        """初始化服务。
+
+        Args:
+            template_repository: 模板仓储。
+            device_repository: SmartAccess 设备仓储。
+        """
+        self._templates = template_repository
+        self._devices = device_repository
+
+    def validate(self, device_id: str, graph: CanvasGraph) -> CanvasValidationResponse:
+        """按设备已发布的锚点配置校验画布。
+
+        Args:
+            device_id: 设备 ID。
+            graph: 画布。
+
+        Returns:
+            校验结果；设备不存在时视为一条问题。
+        """
+        device = self._devices.get_device(device_id)
+        if device is None:
+            return CanvasValidationResponse(
+                ok=False,
+                issues=[
+                    CanvasIssue(message="SmartAccess 设备不存在，请先在站端发布设备")
+                ],
+            )
+        return validate_graph(graph, device)
+
+    def save(self, payload: CanvasSaveRequest, author: str) -> dict:
+        """校验画布、转换成工作流并保存为云端模板版本。
+
+        Args:
+            payload: 保存请求。
+            author: 创建人。
+
+        Returns:
+            入库后的模板记录。
+
+        Raises:
+            HTTPException: 标识不合法（400）、校验不通过（422）或版本已存在（409）。
+        """
+        if not TEMPLATE_ID_PATTERN.match(payload.template_id):
+            raise HTTPException(
+                status_code=400,
+                detail="模板 ID 只能为中文、字母、数字、-、_，长度 2 到 64",
+            )
+        if not TEMPLATE_VERSION_PATTERN.match(payload.template_version):
+            raise HTTPException(
+                status_code=400,
+                detail="模板版本只能为字母、数字、.、-、_，长度 1 到 32",
+            )
+        result = self.validate(payload.device_id, payload.graph)
+        if not result.ok:
+            raise HTTPException(
+                status_code=422,
+                detail=[issue.model_dump() for issue in result.issues],
+            )
+        device = self._devices.get_device(payload.device_id) or {}
+        workflow = graph_to_workflow(
+            payload.graph,
+            template_id=payload.template_id,
+            template_version=payload.template_version,
+            author=author,
+        )
+        now = _now_text()
+        record = {
+            "template_id": payload.template_id,
+            "template_version": payload.template_version,
+            "workflow_id": payload.template_id,
+            "name": payload.name.strip() or payload.template_id,
+            "description": "",
+            "anchor_profile": payload.device_id,
+            "source_device_id": str(device.get("node_id") or ""),
+            "source": "web",
+            "status": "published",
+            "step_count": len(workflow["steps"]),
+            "workflow": workflow,
+            "published_by": author,
+            "created_by": author,
+            "published_at": now,
+            "updated_at": now,
+            "layout": payload.graph.model_dump(mode="json"),
+            "remark": payload.remark.strip(),
+            "anchors_revision": str(device.get("anchors_revision") or ""),
+        }
+        try:
+            return self._templates.insert_template(record)
+        except SmartAccessTemplateVersionExists as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "该模板版本已存在，云端模板的版本不可覆盖",
+                    "next_version": next_version(payload.template_version),
+                },
+            ) from exc

@@ -19,6 +19,7 @@ from app.api.routes import (
     health,
     logs,
     smartaccess,
+    smartaccess_canvas,
     tools,
     workflows,
 )
@@ -63,6 +64,7 @@ def create_app(
     application.include_router(devices.router)
     application.include_router(devices.device_images_router)
     application.include_router(smartaccess.router)
+    application.include_router(smartaccess_canvas.router)
     application.include_router(external_experiment_dispatches.router)
     application.include_router(data_assets.router)
     application.include_router(workflows.router)
