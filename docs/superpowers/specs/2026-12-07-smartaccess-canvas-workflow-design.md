@@ -327,7 +327,7 @@ frontend/src/styles/smartaccess-canvas.css
 | 同版本已存在 | 保存返回 409 与建议版本，前端提示另存新版本 |
 | 无设备 control 权限 | 保存、下发返回 403，与现有一致 |
 | 执行端离线 | 消息在队列积压；超过排队超时后平台标为排队超时；站端之后收到该消息也不执行 |
-| 站端校验闸拒绝 | 回传 `run.rejected`，`error_type` 为 `AnchorProfileMissing`、`WorkflowAnchorMismatch` 或 `TaskExpired`，平台运行详情显示原因 |
+| 站端校验闸拒绝 | 回传 `run.rejected`，`error_type` 为 `WorkflowNotMigratable`（工作流含无法迁移的旧步骤）、`AnchorProfileMissing`、`WorkflowAnchorMismatch` 或 `TaskExpired`，平台运行详情显示原因 |
 | 画布保存失败 | 前端保留画布状态并提示，不丢失编辑内容 |
 | 站端拉取时平台不可用 | 跳过本轮，不影响本地模板 |
 | 拉取的模板契约不合法或锚点不匹配 | 保留记录，标「不可运行」并显示原因 |
