@@ -375,6 +375,7 @@ def _incrementing_graph(rule: dict) -> CanvasGraph:
         {"pattern": "{device_id}-{dte}-{counter:03d}"},
         {"pattern": "{device_id}-{date}"},
         {"pattern": "{device_id}-{counter:xyz}"},
+        {"date_format": "%Q"},
     ],
 )
 def test_validate_graph_rejects_bad_increment_rule(rule: dict) -> None:

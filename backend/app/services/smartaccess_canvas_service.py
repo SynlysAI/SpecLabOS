@@ -372,6 +372,11 @@ def _validate_increment_rule(rule: dict, node: CanvasNode) -> list[CanvasIssue]:
     date_format = rule.get("date_format", "%Y%m%d")
     if not isinstance(date_format, str) or not date_format:
         bad("递增规则的日期格式不能为空")
+    else:
+        try:
+            datetime.now().strftime(date_format)
+        except ValueError:
+            bad("递增规则的日期格式不是合法的 strftime 指令")
     lower = min_value if min_value is not None else (start if start is not None else 1)
     if max_value is not None and max_value < lower:
         bad("递增规则的最大值不能小于最小值（未填最小值时取起始值）")
