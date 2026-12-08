@@ -129,6 +129,11 @@ def validate_graph(graph: CanvasGraph, device: dict) -> CanvasValidationResponse
             ok=False,
             issues=[CanvasIssue(node_id=exc.node_id, message=exc.message)],
         )
+    if not order:
+        return CanvasValidationResponse(
+            ok=False,
+            issues=[CanvasIssue(message="画布上还没有动作节点，请至少添加一个动作")],
+        )
     anchors = device.get("anchors") or None
     if not anchors or not _has_any_anchor(anchors):
         return CanvasValidationResponse(

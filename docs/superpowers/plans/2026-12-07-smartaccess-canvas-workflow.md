@@ -622,6 +622,17 @@ def test_validate_graph_accepts_valid_chain() -> None:
     assert result.issues == []
 
 
+def test_validate_graph_rejects_canvas_without_action_nodes() -> None:
+    """起止直连、没有任何动作节点时判为不通过（站端对空步骤必拒）。"""
+    graph = _graph(
+        [_node("n1", "start"), _node("n2", "end")],
+        [_edge("n1", "n2")],
+    )
+    result = validate_graph(graph, DEVICE)
+    assert not result.ok
+    assert "动作节点" in result.issues[0].message
+
+
 def test_validate_graph_treats_top_level_anchors_as_main_view() -> None:
     """views 为空时顶层锚点属于 main 视图。"""
     device = {
@@ -868,6 +879,11 @@ def validate_graph(graph: CanvasGraph, device: dict) -> CanvasValidationResponse
         return CanvasValidationResponse(
             ok=False,
             issues=[CanvasIssue(node_id=exc.node_id, message=exc.message)],
+        )
+    if not order:
+        return CanvasValidationResponse(
+            ok=False,
+            issues=[CanvasIssue(message="画布上还没有动作节点，请至少添加一个动作")],
         )
     anchors = device.get("anchors") or None
     if not anchors or not _has_any_anchor(anchors):
@@ -3074,6 +3090,14 @@ export function localValidate(nodes, edges, anchors) {
   const { order, error } = chainOrder(nodes, edges);
   if (error) {
     issues.push({ node_id: error.nodeId, field: "", message: error.message });
+    return issues;
+  }
+  if (!order.length) {
+    issues.push({
+      node_id: "",
+      field: "",
+      message: "画布上还没有动作节点，至少需要添加一个动作",
+    });
     return issues;
   }
   order.forEach((node) => {
