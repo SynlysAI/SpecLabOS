@@ -17,13 +17,9 @@ from app.repositories.device_permission_repository import (
 )
 from app.repositories.identity_repository import UserRepository
 from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepository
-from app.repositories.smartaccess_image_repository import (
-    SmartAccessImageRepository,
-)
 from app.repositories.smartaccess_repository import SmartAccessRepository
 from app.schemas.smartaccess import SmartAccessTemplatePublishRequest
 from app.services.device_permission_service import DevicePermissionService
-from app.services.smartaccess_image_service import SmartAccessImageService
 from app.services.smartaccess_service import SmartAccessService
 from main import app
 
@@ -465,15 +461,13 @@ def test_unified_workflow_runs_include_smartaccess_source(
     assert any(item["source"] == "smartaccess" for item in data["items"])
 
 
-def test_upload_device_image_route_stores_image(
-    fake_database,
-    tmp_path,
-    monkeypatch,
-) -> None:
-    """验证设备图片上传接口保存文件并返回访问地址。"""
-    service = SmartAccessImageService(SmartAccessImageRepository(fake_database))
-    monkeypatch.setattr(smartaccess, "get_smartaccess_image_service", lambda: service)
-    monkeypatch.setattr(get_settings().device_images, "image_dir", str(tmp_path))
+@pytest.fixture(autouse=True)
+def _isolated_image_service(fake_smartaccess_image_service):
+    """本模块的设备同步与图片接口统一使用隔离的图片服务（内存 Mongo + 内存 MinIO）。"""
+
+
+def test_upload_device_image_route_stores_image(fake_minio) -> None:
+    """验证设备图片上传接口写入对象存储并返回访问地址，图片可经静态地址读回。"""
     client = TestClient(app)
 
     response = client.post(
@@ -487,7 +481,83 @@ def test_upload_device_image_route_stores_image(
     assert data["source_device_id"] == "pc-workstation"
     assert data["image_url"].startswith("/api/device-images/smartaccess-device-")
     assert "?v=" in data["image_url"]
-    assert list(tmp_path.glob("smartaccess-device-*.png"))
+    stored = list(fake_minio.objects.values())
+    assert stored == [(b"fake-png-content", "image/png")]
+
+    image = client.get(data["image_url"])
+    assert image.status_code == 200
+    assert image.content == b"fake-png-content"
+    assert image.headers["content-type"].startswith("image/png")
+    assert image.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_upload_view_image_route_stores_image_and_detail_exposes_it(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """验证视图截图上传后写入对象存储，并在设备详情里按视图给出访问地址。"""
+    monkeypatch.setattr(smartaccess, "get_database", lambda: fake_database)
+    client = TestClient(app)
+    client.post(
+        "/api/smartaccess/devices/sync",
+        json={
+            "device_id": "dev-1",
+            "node_id": "pc-workstation",
+            "name": "设备一",
+            "anchors_revision": "sha256:a",
+            "anchors": {
+                "profile_id": "dev-1",
+                "views": [{"view_id": "main", "anchors": [{"id": "开始按钮"}]}],
+            },
+        },
+    )
+
+    response = client.post(
+        "/api/smartaccess/devices/dev-1/view-images",
+        data={"view_id": "main", "anchors_revision": "sha256:a"},
+        files={"file": ("capture.png", b"capture-bytes", "image/png")},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["device_id"] == "dev-1"
+    assert data["view_id"] == "main"
+    assert data["anchors_revision"] == "sha256:a"
+    assert data["image_url"].startswith("/api/device-images/smartaccess-view-")
+    assert client.get(data["image_url"]).content == b"capture-bytes"
+
+    detail = client.get("/api/smartaccess/devices/dev-1").json()
+    assert detail["view_images"] == {"main": data["image_url"]}
+    assert detail["image_url"] == ""
+
+    # 再次同步时视图已被删除，对应截图随之清理
+    client.post(
+        "/api/smartaccess/devices/sync",
+        json={
+            "device_id": "dev-1",
+            "node_id": "pc-workstation",
+            "name": "设备一",
+            "anchors_revision": "sha256:b",
+            "anchors": {"profile_id": "dev-1", "views": []},
+        },
+    )
+    assert client.get("/api/smartaccess/devices/dev-1").json()["view_images"] == {}
+    assert client.get(data["image_url"]).status_code == 404
+
+
+def test_device_image_route_keeps_serving_builtin_device_type_images(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    """验证内置设备类型图仍从本地图片目录读取，不受对象存储改动影响。"""
+    monkeypatch.setattr(get_settings().device_images, "image_dir", str(tmp_path))
+    (tmp_path / "NMRSpectrometer.png").write_bytes(b"builtin")
+    client = TestClient(app)
+
+    response = client.get("/api/device-images/NMRSpectrometer")
+
+    assert response.status_code == 200
+    assert response.content == b"builtin"
 
 
 def test_sync_device_stores_anchors_and_legacy_sync_keeps_them(

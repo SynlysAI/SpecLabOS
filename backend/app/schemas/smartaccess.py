@@ -171,6 +171,7 @@ class SmartAccessDeviceItem(BaseModel):
     anchors_updated_at: str = ""
     updated_at: str = ""
     published_by: str = ""
+    image_url: str = ""
 
 
 class SmartAccessDeviceListResponse(BaseModel):
@@ -183,6 +184,8 @@ class SmartAccessDeviceDetailResponse(SmartAccessDeviceItem):
     """SmartAccess 接入设备详情响应。"""
 
     anchors: dict[str, Any] | None = None
+    # 视图 ID 到校准截图访问地址的映射，画布据此叠加显示锚点位置
+    view_images: dict[str, str] = Field(default_factory=dict)
 
 
 class SmartAccessDeviceImageResponse(BaseModel):
@@ -190,5 +193,16 @@ class SmartAccessDeviceImageResponse(BaseModel):
 
     source_device_id: str
     image_url: str = ""
+    updated_at: str = ""
+    sha256: str = ""
+
+
+class SmartAccessViewImageResponse(BaseModel):
+    """SmartAccess 执行端视图截图上传响应。"""
+
+    device_id: str
+    view_id: str
+    image_url: str = ""
+    anchors_revision: str = ""
     updated_at: str = ""
     sha256: str = ""

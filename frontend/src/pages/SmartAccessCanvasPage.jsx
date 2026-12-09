@@ -418,6 +418,7 @@ export default function SmartAccessCanvasPage() {
               initialGraph={initialGraph}
               readOnly={!editable}
               anchors={device.anchors}
+              viewImages={device.view_images}
               issues={issues}
               onChange={handleGraphChange}
             />

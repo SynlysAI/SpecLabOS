@@ -7,7 +7,8 @@ export const CanvasActionsContext = createContext(null);
  * 读取画布操作上下文。
  *
  * Returns:
- *     { updateNodeData, removeNode, issues, readOnly, anchors }；在画布外使用时为 null。
+ *     { updateNodeData, removeNode, issues, readOnly, anchors, viewImages }；
+ *     在画布外使用时为 null。
  */
 export function useCanvasActions() {
   return useContext(CanvasActionsContext);

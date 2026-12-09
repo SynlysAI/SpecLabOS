@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Button, Input, InputNumber, Radio, Select, Switch } from "antd";
+import { Button, Input, InputNumber, Radio, Select, Switch, Tooltip } from "antd";
+import { PictureOutlined } from "@ant-design/icons";
+import AnchorPreviewModal from "./AnchorPreviewModal";
 import IncrementRuleDialog from "./IncrementRuleDialog";
 import { OCR_MATCH_MODES } from "./nodeLibrary";
 import { anchorsForView, deviceViews } from "./canvasModel";
@@ -22,7 +24,8 @@ const NUMBER_STYLE = { width: "100%" };
  */
 export default function StepNodeForm({ type, data, onChange, disabled = false }) {
   const [ruleOpen, setRuleOpen] = useState(false);
-  const { anchors } = useCanvasActions();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const { anchors, viewImages } = useCanvasActions();
   const safe = data || {};
   const viewId = safe.viewId || "main";
   const views = deviceViews(anchors);
@@ -30,6 +33,7 @@ export default function StepNodeForm({ type, data, onChange, disabled = false })
     value: String(item.id),
     label: String(item.id),
   }));
+  const hasViewImages = Object.keys(viewImages || {}).length > 0;
   const isWait = type === "wait";
   const isIncrementing = type === "type" && safe.inputMode === "incrementing";
 
@@ -44,19 +48,48 @@ export default function StepNodeForm({ type, data, onChange, disabled = false })
     onChange({ [field]: value });
   }
 
+  /**
+   * 在预览里点选锚点：视图与锚点一起写回节点。
+   *
+   * Args:
+   *     nextViewId: 锚点所在的视图 ID。
+   *     anchorId: 锚点 ID。
+   */
+  function pickAnchor(nextViewId, anchorId) {
+    onChange({ viewId: nextViewId, anchorId });
+  }
+
   return (
     <div className="sa-canvas-form">
       {!isWait && (
         <>
           <Field label="视图">
-            <Select
-              size="small"
-              disabled={disabled}
-              value={viewId}
-              options={views.map((item) => ({ value: item, label: item }))}
-              onChange={(value) => set("viewId", value)}
-              style={NUMBER_STYLE}
-            />
+            <div className="sa-canvas-inline">
+              <Select
+                size="small"
+                disabled={disabled}
+                value={viewId}
+                options={views.map((item) => ({ value: item, label: item }))}
+                onChange={(value) => set("viewId", value)}
+                style={NUMBER_STYLE}
+              />
+              <Tooltip
+                title={
+                  hasViewImages
+                    ? "查看该视图的截图与锚点位置"
+                    : "该设备未上传视图截图，请在站端重新发布"
+                }
+              >
+                <Button
+                  className="sa-canvas-inline__btn"
+                  size="small"
+                  aria-label="预览视图截图"
+                  icon={<PictureOutlined />}
+                  disabled={!hasViewImages}
+                  onClick={() => setPreviewOpen(true)}
+                />
+              </Tooltip>
+            </div>
           </Field>
           <Field label="锚点">
             <Select
@@ -206,6 +239,16 @@ export default function StepNodeForm({ type, data, onChange, disabled = false })
           set("incrementRule", rule);
           setRuleOpen(false);
         }}
+      />
+      <AnchorPreviewModal
+        open={previewOpen}
+        viewId={viewId}
+        anchors={anchors}
+        viewImages={viewImages}
+        selectedAnchorId={safe.anchorId}
+        readOnly={disabled}
+        onCancel={() => setPreviewOpen(false)}
+        onPick={pickAnchor}
       />
     </div>
   );

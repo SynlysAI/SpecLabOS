@@ -72,7 +72,7 @@ function minimapNodeColor(node) {
 }
 
 const CanvasEditorInner = forwardRef(function CanvasEditorInner(
-  { deviceId, initialGraph, readOnly, anchors, issues, onChange },
+  { deviceId, initialGraph, readOnly, anchors, viewImages, issues, onChange },
   ref
 ) {
   const initial = useMemo(
@@ -255,8 +255,9 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
       issues: issues || [],
       readOnly: Boolean(readOnly),
       anchors: anchors || null,
+      viewImages: viewImages || {},
     }),
-    [updateNodeData, removeNodeById, issues, readOnly, anchors]
+    [updateNodeData, removeNodeById, issues, readOnly, anchors, viewImages]
   );
 
   return (
