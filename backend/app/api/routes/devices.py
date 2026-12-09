@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from app.api.external_auth import caller_user
 from app.core.auth import get_current_user_required
@@ -16,6 +16,7 @@ from app.runtime import (
     get_device_permission_service,
     get_device_service,
     get_device_status_service,
+    get_smartaccess_image_service,
     get_smartaccess_service,
 )
 from app.schemas.device import (
@@ -27,6 +28,7 @@ from app.schemas.device import (
     DeviceListResponse,
 )
 from app.services.device_permission_service import DevicePermissionService
+from app.services.smartaccess_image_service import SMARTACCESS_IMAGE_STEM_PREFIX
 
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -229,8 +231,26 @@ def execute_camera_focus(
 
 
 @device_images_router.get("/{device_type}")
-def get_device_image(device_type: str):
-    """返回指定设备类型的图片资源。"""
+def get_device_image(device_type: str, v: str = Query(default="")):
+    """返回指定设备类型的图片资源。
+
+    SmartAccess 执行端上传的设备展示图与视图截图存放在对象存储，
+    按存储名反查后读出；内置设备类型图仍从本地图片目录读取。
+
+    Args:
+        device_type: 设备类型，或 SmartAccess 上传图的存储名（不含扩展名）。
+        v: 图片内容哈希前缀；带上时允许浏览器长期缓存。
+    """
+    if device_type.startswith(SMARTACCESS_IMAGE_STEM_PREFIX):
+        image = get_smartaccess_image_service().read_image(device_type)
+        if image is None:
+            raise HTTPException(status_code=404, detail="设备图片不存在")
+        content, content_type = image
+        headers = {"ETag": f'"{v}"'} if v else None
+        if v:
+            headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return Response(content=content, media_type=content_type, headers=headers)
+
     image_path = _find_device_image(device_type)
     if image_path is None:
         raise HTTPException(status_code=404, detail="设备图片不存在")

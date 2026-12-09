@@ -54,6 +54,7 @@ SpecLabOS 提供独立的 SmartAccess 模板中心，用于接收 SmartAccess �
 
 - 模板发布接口：`POST /api/smartaccess/templates/publish`
 - 设备图片上传接口：`POST /api/smartaccess/device-images`（multipart：`file` + `source_device_id`）
+- 视图截图上传接口：`POST /api/smartaccess/devices/{device_id}/view-images`（multipart：`file` + `view_id` + `anchors_revision`）
 - 模板查看入口：前端“SmartAccess 模板”页
 - 运行状态回传：`POST /api/smartaccess/runs/{run_id}/events`
 - RabbitMQ exchange：`smartaccess.commands`
@@ -64,7 +65,9 @@ SpecLabOS 提供独立的 SmartAccess 模板中心，用于接收 SmartAccess �
 
 `smartaccess_node_id` 表示安装并运行 SmartAccess worker 的执行端电脑 ID；`target_device_id` 表示该电脑控制的目标设备或目标软件，例如 `vpn软件`、`weixin`。任务运行列表中的“目标设备”展示 `target_device_id`，“执行端”展示 `smartaccess_node_id`。
 
-SmartAccess 桌面端可在系统设置中配置执行端设备图片，发布模板时会自动上传到该接口；图片保存在 `device_images.image_dir` 目录，并在设备监控页的 SmartAccess 设备行展示。
+SmartAccess 桌面端可在设备接入页为每台设备选择展示图片，点「发布」时连同锚点配置一起上传；展示图在设备监控页的 SmartAccess 设备行展示。发布时还会把每个视图的校准截图（与锚点区域同一参考系的画面）一并上传，画布编排时点视图旁的预览按钮即可看到截图和锚点框的位置，直接在图上点选锚点。
+
+执行端上传的展示图与视图截图存放在 MinIO（与 SmartDataHub 共用 bucket，放在 `smartaccess/device-images/`、`smartaccess/view-images/` 前缀下，不登记为数据资产），元数据存 MongoDB，经 `GET /api/device-images/{存储名}?v={内容哈希}` 读出；升级前已落在 `device_images.image_dir` 的旧图片在对象缺失时仍回退读取。`device_images.image_dir` 现在只用于内置设备类型图。
 
 ### 画布编排（云端创建工作流）
 
@@ -72,6 +75,7 @@ SmartAccess 模板页新增「新建」入口，进入全屏画板用拖拽方�
 
 - 画板基于 React Flow，节点即动作（单击 / 双击 / 输入 / 快捷键 / 回车 / OCR / 等待），连线为单链结构（每个节点一入一出）；点击节点卡片展开参数表单，再次点击收纳。
 - 新建第一步选择设备：只有发布过锚点配置的 SmartAccess 设备可选（站端发布设备时会把 `anchors.yaml` 一并上传）。
+- 节点表单里选好视图后，点视图旁的预览按钮可查看该视图的校准截图：该视图下的锚点按区域叠加成框，当前选中的锚点高亮，点截图里的框或右侧列表即可切换锚点（只读查看时仅展示）。
 - 保存前先本地校验，再调 `POST /api/smartaccess/canvas/validate` 按设备锚点校验；模板按 `source=web` 保存为云端模板，版本不可覆盖，保存即新版本。
 - 站端模板在平台上只读查看，可「另存为云端副本」继续编辑；含画布无法表达字段的模板禁用另存。
 - 云端模板经既有的 `create_run` 下发；SmartAccess 站端会自动拉取云端模板内容到本地（`workspace/templates_cloud/`），按本机锚点校验后可直接在模板页运行，消费任务前同样有校验闸（模板过期、锚点配置缺失、锚点不匹配均拒绝并回传）。

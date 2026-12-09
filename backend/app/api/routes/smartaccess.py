@@ -1,5 +1,7 @@
 """SmartAccess 集成接口。"""
 
+import logging
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -41,12 +43,18 @@ from app.schemas.smartaccess import (
     SmartAccessTemplateItem,
     SmartAccessTemplateListResponse,
     SmartAccessTemplatePublishRequest,
+    SmartAccessViewImageResponse,
 )
 from app.services.device_permission_service import DevicePermissionService
-from app.services.smartaccess_image_service import MAX_IMAGE_BYTES
+from app.services.smartaccess_image_service import (
+    MAX_IMAGE_BYTES,
+    MAX_VIEW_IMAGE_BYTES,
+)
 
 
 SMARTACCESS_DEVICE_PREFIX = "smartaccess:"
+
+logger = logging.getLogger(__name__)
 
 
 def require_smartaccess_auth(
@@ -165,6 +173,27 @@ def _grant_first_publisher_control(
     if permission_service.list_grants_by_device(device_key):
         return
     permission_service.grant(user["user_id"], device_key, user["user_id"])
+
+
+def _anchor_view_ids(anchors: dict | None) -> list[str]:
+    """提取锚点配置里的全部视图 ID。
+
+    旧版单视图配置没有 views 时，只要有锚点就视为 main 视图。
+
+    Args:
+        anchors: 设备锚点配置。
+
+    Returns:
+        视图 ID 列表。
+    """
+    if not isinstance(anchors, dict):
+        return []
+    views = [item for item in (anchors.get("views") or []) if isinstance(item, dict)]
+    view_ids = [str(item.get("view_id") or "").strip() for item in views]
+    view_ids = [view_id for view_id in view_ids if view_id]
+    if not view_ids and anchors.get("anchors"):
+        return ["main"]
+    return view_ids
 
 
 def _resolve_publish_user(payload: SmartAccessTemplatePublishRequest, auth_context: dict) -> dict | None:
@@ -289,6 +318,19 @@ def sync_device(payload: SmartAccessDeviceSyncRequest) -> dict:
         anchors_revision=payload.anchors_revision.strip(),
         anchors=payload.anchors,
     )
+    if payload.anchors is not None:
+        # 站端删掉的视图，平台同步清掉对应截图，避免画布残留已不存在的视图预览；
+        # 清理失败不影响设备档案本身已同步成功
+        try:
+            pruned = get_smartaccess_image_service().prune_view_images(
+                device_id,
+                _anchor_view_ids(payload.anchors),
+            )
+        except Exception as exc:  # noqa: BLE001 - 截图清理失败不应让设备同步失败
+            logger.warning("清理设备 %s 的过期视图截图失败: %s", device_id, exc)
+        else:
+            if pruned:
+                logger.info("设备 %s 已清理 %d 个过期视图截图", device_id, pruned)
     return record
 
 
@@ -300,19 +342,74 @@ def list_devices() -> SmartAccessDeviceListResponse:
         repository.list_devices(),
         key=lambda item: str(item.get("name") or item.get("device_id") or ""),
     )
+    image_urls = get_smartaccess_image_service().list_image_urls()
     return SmartAccessDeviceListResponse(
-        items=[SmartAccessDeviceItem.model_validate(item) for item in records]
+        items=[
+            SmartAccessDeviceItem.model_validate(
+                {**item, "image_url": image_urls.get(str(item.get("device_id") or ""), "")}
+            )
+            for item in records
+        ]
     )
 
 
 @router.get("/devices/{device_id}", response_model=SmartAccessDeviceDetailResponse)
 def get_device(device_id: str) -> SmartAccessDeviceDetailResponse:
-    """读取一台 SmartAccess 接入的设备，含锚点配置。"""
+    """读取一台 SmartAccess 接入的设备，含锚点配置与各视图截图地址。"""
     repository = SmartAccessDeviceRepository(get_database())
     record = repository.get_device(device_id)
     if record is None:
         raise HTTPException(status_code=404, detail="SmartAccess 设备不存在")
-    return SmartAccessDeviceDetailResponse.model_validate(record)
+    image_service = get_smartaccess_image_service()
+    return SmartAccessDeviceDetailResponse.model_validate(
+        {
+            **record,
+            "image_url": image_service.get_image_url(device_id),
+            "view_images": image_service.list_view_image_urls(device_id),
+        }
+    )
+
+
+@router.post(
+    "/devices/{device_id}/view-images",
+    response_model=SmartAccessViewImageResponse,
+)
+def upload_view_image(
+    device_id: str,
+    file: UploadFile = File(...),
+    view_id: str = Form(...),
+    anchors_revision: str = Form(default=""),
+) -> SmartAccessViewImageResponse:
+    """接收执行端上传的视图校准截图。
+
+    截图与锚点区域共用同一参考系，画布编排时据此叠加显示锚点位置。
+
+    Args:
+        device_id: 仪器设备 ID。
+        file: 视图截图文件。
+        view_id: 视图 ID。
+        anchors_revision: 截图对应的锚点配置版本号。
+
+    Returns:
+        视图截图记录及访问地址。
+    """
+    content = file.file.read(MAX_VIEW_IMAGE_BYTES + 1)
+    record = get_smartaccess_image_service().save_view_image(
+        device_id,
+        view_id,
+        file.filename or "",
+        file.content_type or "",
+        content,
+        anchors_revision=anchors_revision.strip(),
+    )
+    return SmartAccessViewImageResponse(
+        device_id=record.get("device_id", ""),
+        view_id=record.get("view_id", ""),
+        image_url=record.get("image_url", ""),
+        anchors_revision=record.get("anchors_revision", ""),
+        updated_at=record.get("updated_at", ""),
+        sha256=record.get("sha256", ""),
+    )
 
 
 @router.post("/device-images", response_model=SmartAccessDeviceImageResponse)

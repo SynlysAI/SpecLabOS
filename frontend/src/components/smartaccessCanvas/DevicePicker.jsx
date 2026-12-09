@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Modal, Spin, Tag, Typography, message } from "antd";
+import { PictureOutlined } from "@ant-design/icons";
 import {
   fetchSmartAccessDevices,
 } from "../../services/smartaccessCanvasApi";
-import { fetchDevices } from "../../services/deviceApi";
+import { fetchDevices, resolveDeviceImageUrl } from "../../services/deviceApi";
 
 /**
  * 新建工作流的第一步：选设备。SmartAccess 接入的可用，API 接入的置灰。
@@ -62,7 +63,7 @@ export default function DevicePicker({ open, onCancel, onConfirm }) {
       okText="开始编排"
       okButtonProps={{ disabled: !selected }}
       onOk={() => onConfirm(selected)}
-      width={640}
+      width={720}
       destroyOnClose
     >
       <Typography.Paragraph type="secondary">
@@ -95,15 +96,26 @@ export default function DevicePicker({ open, onCancel, onConfirm }) {
                   }
                 }}
               >
-                <div className="sa-canvas-picker__name">{item.name || item.device_id}</div>
-                <div className="sa-canvas-picker__meta">
-                  执行端 {item.node_id || "--"}
+                <div className="sa-canvas-picker__thumb">
+                  {item.image_url ? (
+                    <img src={resolveDeviceImageUrl(item.image_url)} alt="" />
+                  ) : (
+                    <PictureOutlined />
+                  )}
                 </div>
-                {disabled ? (
-                  <Tag>未发布锚点配置，请在站端重新发布</Tag>
-                ) : (
-                  <Tag color="blue">锚点已发布</Tag>
-                )}
+                <div className="sa-canvas-picker__body">
+                  <div className="sa-canvas-picker__name">
+                    {item.name || item.device_id}
+                  </div>
+                  <div className="sa-canvas-picker__meta">
+                    执行端 {item.node_id || "--"}
+                  </div>
+                  {disabled ? (
+                    <Tag>未发布锚点配置，请在站端重新发布</Tag>
+                  ) : (
+                    <Tag color="blue">锚点已发布</Tag>
+                  )}
+                </div>
               </div>
             );
           })}
@@ -115,8 +127,10 @@ export default function DevicePicker({ open, onCancel, onConfirm }) {
           ) : null}
           {apiDevices.map((item) => (
             <div key={item.key} className="sa-canvas-picker__item is-disabled">
-              <div className="sa-canvas-picker__name">{item.name}</div>
-              <Tag>后续支持</Tag>
+              <div className="sa-canvas-picker__body">
+                <div className="sa-canvas-picker__name">{item.name}</div>
+                <Tag>后续支持</Tag>
+              </div>
             </div>
           ))}
         </div>
