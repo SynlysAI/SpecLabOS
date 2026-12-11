@@ -169,9 +169,12 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: withSuspense(<DeviceMonitorPage />) },
       { path: "workflows", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "workflows/new", element: <Navigate to="/workflows/templates" replace /> },
       { path: "workflows/local-builder", element: <Navigate to="/workflows/templates" replace /> },
       { path: "workflows/smartaccess-templates", element: <Navigate to="/workflows/templates" replace /> },
       { path: "workflows/templates", element: withSuspense(<WorkflowTemplatesPage />) },
+      // 旧路由表有 workflows/:tabKey 兜底，任何 /workflows/… 都落在工作流中心；这里保持同样行为
+      { path: "workflows/*", element: <Navigate to="/workflows/templates" replace /> },
       { path: "tasks", element: <Navigate to="/tasks/runs" replace /> },
       { path: "tasks/device-runs", element: <Navigate to="/tasks/runs" replace /> },
       { path: "tasks/orchestration-runs", element: <Navigate to="/tasks/runs" replace /> },

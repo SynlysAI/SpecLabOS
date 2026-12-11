@@ -27,7 +27,8 @@ export default function DevicePicker({
   const [smartAccessDevices, setSmartAccessDevices] = useState([]);
   const [apiDevices, setApiDevices] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [selectedKey, setSelectedKey] = useState("");
+  // 选中项按"接入方式:设备标识"记录：两类设备的标识可能相同，只按标识会串选
+  const [selectedId, setSelectedId] = useState("");
 
   const showSmartAccess = kinds.includes("smartaccess");
   const showApi = kinds.includes("api");
@@ -81,6 +82,7 @@ export default function DevicePicker({
     ...(showSmartAccess
       ? smartAccessDevices.map((item) => ({
           kind: "smartaccess",
+          id: `smartaccess:${item.device_id}`,
           key: item.device_id,
           device_id: item.device_id,
           name: item.name || item.device_id,
@@ -94,6 +96,7 @@ export default function DevicePicker({
     ...(showApi
       ? apiDevices.map((item) => ({
           kind: "api",
+          id: `api:${item.key}`,
           key: item.key,
           device_id: item.key,
           name: item.name,
@@ -103,7 +106,7 @@ export default function DevicePicker({
         }))
       : []),
   ];
-  const selected = candidates.find((item) => item.key === selectedKey && !item.disabled) || null;
+  const selected = candidates.find((item) => item.id === selectedId && !item.disabled) || null;
 
   /**
    * 渲染一组设备。
@@ -125,7 +128,7 @@ export default function DevicePicker({
             const className = [
               "sa-canvas-picker__item",
               item.disabled ? "is-disabled" : "",
-              selected && selected.key === item.key ? "is-selected" : "",
+              selected && selected.id === item.id ? "is-selected" : "",
             ]
               .filter(Boolean)
               .join(" ");
@@ -135,7 +138,7 @@ export default function DevicePicker({
                 className={className}
                 onClick={() => {
                   if (!item.disabled) {
-                    setSelectedKey(item.key);
+                    setSelectedId(item.id);
                   }
                 }}
               >

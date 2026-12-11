@@ -5,7 +5,8 @@ const FULL_WIDTH = { width: "100%" };
 
 /**
  * 可插入参数引用的输入框。字符串用文本框；数字先用数字框，值一旦是引用就切成文本框，
- * 这样引用前序步骤结果的情况不会被数字框拦住。
+ * 这样引用前序步骤结果的情况不会被数字框拦住。清空输入框等于删掉这个参数，
+ * 与旧编排页不下发空值的做法一致，也不会给设备留下空字符串或 null。
  *
  * Args:
  *     props.kind: text 或 number。
@@ -46,7 +47,7 @@ export default function ReferenceInput({
       min={min}
       max={max}
       placeholder={placeholder}
-      onChange={(next) => onChange(next)}
+      onChange={(next) => onChange(next ?? undefined)}
     />
   ) : (
     <Input
@@ -56,7 +57,9 @@ export default function ReferenceInput({
       value={value ?? ""}
       placeholder={placeholder}
       allowClear
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) =>
+        onChange(event.target.value === "" ? undefined : event.target.value)
+      }
     />
   );
 

@@ -51,6 +51,14 @@ export function setPath(value, path, next) {
   return root;
 }
 
+/**
+ * 沿路径逐层创建对象并写入值，会复制路过的对象，不修改传入的原对象。
+ *
+ * Args:
+ *     target: 已复制的目标对象。
+ *     tokens: 用点号拆开的路径。
+ *     next: 新值。
+ */
 function assignPath(target, tokens, next) {
   const [head, ...rest] = tokens;
   if (!rest.length) {
@@ -64,6 +72,13 @@ function assignPath(target, tokens, next) {
   assignPath(target[head], rest, next);
 }
 
+/**
+ * 沿路径删掉一个字段，会复制路过的对象，不修改传入的原对象。
+ *
+ * Args:
+ *     target: 已复制的目标对象。
+ *     tokens: 用点号拆开的路径。
+ */
 function omitPath(target, tokens) {
   const [head, ...rest] = tokens;
   if (!rest.length) {

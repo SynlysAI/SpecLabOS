@@ -391,6 +391,11 @@ export default function WorkflowRunDetailPage() {
               <Descriptions.Item label="当前状态">
                 <StatusTag status={detail?.status} />
               </Descriptions.Item>
+              {detail?.error ? (
+                <Descriptions.Item label="失败原因">
+                  <Text type="danger">{detail.error}</Text>
+                </Descriptions.Item>
+              ) : null}
               <Descriptions.Item label="当前进度">
                 {detail ? `${detail.current_step_index}/${detail.total_steps}` : "--"}
               </Descriptions.Item>

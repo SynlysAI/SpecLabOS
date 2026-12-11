@@ -109,7 +109,7 @@ export function Field({ label, required, description, children }) {
 
 /**
  * 按参数定义选控件：枚举用下拉，布尔用开关，数字与字符串用可引用的输入框，
- * 基本类型数组用标签输入，对象在深度允许时递归渲染，其余用 JSON 文本框。
+ * 基本类型数组用标签输入，写明了字段的对象在深度允许时递归渲染，其余用 JSON 文本框。
  *
  * Args:
  *     definition: 字段的 JSON Schema。
@@ -204,8 +204,15 @@ function renderControl(definition, current, setValue, context) {
       }
       return <JsonField value={current} onChange={setValue} disabled={disabled} />;
     }
-    case "object":
-      if (context.depth < MAX_OBJECT_DEPTH) {
+    case "object": {
+      // 没写字段的对象没有可展开的输入项，整项交给 JSON 文本框；否则这一项填不了
+      const properties = definition.properties;
+      const hasFields =
+        properties &&
+        typeof properties === "object" &&
+        !Array.isArray(properties) &&
+        Object.keys(properties).length > 0;
+      if (hasFields && context.depth < MAX_OBJECT_DEPTH) {
         const objectValue =
           current !== null && typeof current === "object" && !Array.isArray(current)
             ? current
@@ -226,6 +233,7 @@ function renderControl(definition, current, setValue, context) {
         );
       }
       return <JsonField value={current} onChange={setValue} disabled={disabled} />;
+    }
     default:
       return <JsonField value={current} onChange={setValue} disabled={disabled} />;
   }

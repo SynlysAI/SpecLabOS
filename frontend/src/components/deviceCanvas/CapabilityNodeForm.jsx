@@ -37,7 +37,8 @@ function buildReferences(previousNodes, catalog) {
 }
 
 /**
- * 需要用专用表单的参数：按设备与动作匹配，键是参数路径。
+ * 需要用专用表单的参数：按动作匹配，键是参数路径。能力键在同类设备间共用，
+ * 所以不限定设备，换一台同型号的设备也有专用表单。
  *
  * Args:
  *     data: 节点数据。
@@ -46,7 +47,7 @@ function buildReferences(previousNodes, catalog) {
  *     参数路径到组件的映射。
  */
 function buildOverrides(data) {
-  if (data?.deviceKey === "raman_2278" && data?.actionKey === "raman.capture") {
+  if (data?.actionKey === "raman.capture") {
     return { capture: RamanCaptureField };
   }
   return {};
