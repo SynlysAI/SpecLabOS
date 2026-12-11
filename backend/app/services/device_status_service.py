@@ -44,7 +44,6 @@ TCP_PROBE_DEVICE_IDS = {
     "nmr_2278",
     "gpc_2278",
     "ir_2278",
-    "raman_2278",
     "lcms_2278",
     "resin_2278",
     "resin_2278_2",
@@ -343,14 +342,6 @@ class DeviceStatusService:
             return [settings.apis.pi.base_url] if settings.apis.pi.base_url else []
         if device_id == "lcms_2278":
             return [settings.apis.lcms.base_url] if settings.apis.lcms.base_url else []
-        if device_id == "raman_2278":
-            return [
-                url for url in (
-                    settings.apis.raman.capture_base_url,
-                    settings.apis.raman.result_base_url,
-                )
-                if url
-            ]
         if device_id.startswith("resin_"):
             base_url = (
                 settings.apis.resin.devices.get(device_id)

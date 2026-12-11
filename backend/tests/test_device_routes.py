@@ -15,14 +15,13 @@ def test_list_devices_returns_items():
     data = response.json()
     assert "items" in data
     # devices.yaml 已停止跟踪,环境可能包含额外设备,只约束核心集合下界。
-    assert len(data["items"]) >= 12
+    assert len(data["items"]) >= 11
     device_keys = {item["key"] for item in data["items"]}
     assert {
         "nmr_2278",
         "gpc_2278",
         "pi_2278",
         "ir_2278",
-        "raman_2278",
         "lcms_2278",
         "resin_2278",
         "resin_2278_2",
@@ -51,21 +50,13 @@ def test_list_device_actions_returns_items():
     )
 
 
-def test_list_raman_device_actions_returns_json_parameters():
-    """验证 Raman 动作目录返回 JSON 参数定义。"""
+def test_raman_is_no_longer_a_builtin_device():
+    """验证 Raman 已迁到设备网关：没配网关时平台里查不到它的动作。"""
     client = TestClient(app)
 
     response = client.get("/api/devices/raman_2278/actions")
 
-    assert response.status_code == 200
-    data = response.json()
-    action_keys = {item["action_key"] for item in data["items"]}
-    assert action_keys == {"raman.capture", "raman.get_result"}
-    capture_action = next(item for item in data["items"] if item["action_key"] == "raman.capture")
-    assert any(
-        field["name"] == "capture" and field["type"] == "json"
-        for field in capture_action["parameter_schema"]
-    )
+    assert response.status_code == 404
 
 
 def test_list_pi_device_actions_filters_unimplemented_actions():

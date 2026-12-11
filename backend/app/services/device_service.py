@@ -20,7 +20,6 @@ DEVICE_DISPLAY_ORDER = {
     "pi_2278": 1,
     "gpc_2278": 2,
     "ir_2278": 3,
-    "raman_2278": 4,
     "lcms_2278": 5,
     "resin_2278": 6,
     "resin_2278_2": 7,

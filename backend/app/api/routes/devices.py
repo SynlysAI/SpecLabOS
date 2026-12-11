@@ -13,7 +13,6 @@ from app.adapters.standard_api_config import STANDARD_ADAPTER_TYPE, build_standa
 from app.api.external_auth import caller_user
 from app.core.auth import get_current_user_required
 from app.core.config import get_settings
-from app.devices.raman_device import _get_raman_endpoint, _request_raman
 from app.core.mongo import get_database
 from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepository
 from app.runtime import (
@@ -24,7 +23,6 @@ from app.runtime import (
     get_smartaccess_service,
 )
 from app.schemas.device import (
-    CameraFocusRequest,
     DeviceActionField,
     DeviceActionItem,
     DeviceActionListResponse,
@@ -310,32 +308,6 @@ def get_device_catalog(
     if catalog is None:
         raise HTTPException(status_code=404, detail="设备不存在")
     return catalog
-
-
-@router.post("/{device_key}/camera-focus")
-def execute_camera_focus(
-    device_key: str,
-    payload: CameraFocusRequest,
-    user: dict = Depends(get_current_user_required),
-    permission_service: DevicePermissionService = Depends(_get_permission_service),
-):
-    """执行 Raman 设备镜头自动对焦(需 control 权限)。"""
-    permission_service.assert_control(user, [device_key])
-    settings = get_settings()
-    try:
-        return _request_raman(
-            "POST",
-            _get_raman_endpoint("capture"),
-            "/raman/jy/camera",
-            payload={
-                "rt": payload.rt,
-                "rb": payload.rb,
-                "s": payload.s,
-                "method": 0,
-            },
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"镜头对焦请求失败: {exc}")
 
 
 @device_images_router.get("/{device_type}")

@@ -66,11 +66,3 @@ class DeviceTaskRunRequest(BaseModel):
     task_type: str = Field(min_length=1)
     params: dict = Field(default_factory=dict)
     timeout_seconds: float = Field(default=60, gt=0, le=600)
-
-
-class CameraFocusRequest(BaseModel):
-    """镜头对焦请求参数。"""
-
-    rt: int = 8000
-    rb: int = 5000
-    s: int = 3

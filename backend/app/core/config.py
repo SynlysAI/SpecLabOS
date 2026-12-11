@@ -112,14 +112,6 @@ class ResinApiSettings(ApiEndpointSettings):
     devices: dict[str, str] = Field(default_factory=dict)
 
 
-class RamanApiSettings(BaseModel):
-    """Raman 接口配置。"""
-
-    capture_base_url: str = ""
-    result_base_url: str = ""
-    timeout: int = 60
-
-
 class SciverseApiSettings(BaseModel):
     """Sciverse 科学文献检索 API 配置。"""
 
@@ -146,7 +138,6 @@ class ApiSettings(BaseModel):
     station: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
     pi: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
     nmr: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    raman: RamanApiSettings = Field(default_factory=RamanApiSettings)
     lcms: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
 
 

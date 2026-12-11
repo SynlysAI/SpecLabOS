@@ -29,9 +29,9 @@ def test_builtin_registry_counts_are_complete():
     """验证内置设备、能力和本地执行器注册数量完整。"""
     load_builtin_devices()
 
-    assert len(list_devices()) == 12
-    assert len(list_capabilities()) == 42
-    assert len(list_local_executor_keys()) == 50
+    assert len(list_devices()) == 11
+    assert len(list_capabilities()) == 39
+    assert len(list_local_executor_keys()) == 47
 
 
 def test_local_executor_registered_for_lcms_action():

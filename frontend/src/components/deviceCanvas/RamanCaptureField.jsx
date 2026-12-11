@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Alert, Button, Col, Input, InputNumber, Row, Segmented, Space } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 import { useCanvasActions } from "../canvasKit/canvasContext";
-import { executeCameraFocus } from "../../services/deviceApi";
+import { runDeviceTask } from "../../services/deviceApi";
 import { JsonField } from "./SchemaFields";
 
 const DEFAULTS = {
@@ -73,13 +73,13 @@ export default function RamanCaptureField({ value, onChange, disabled = false })
     onChange({ ...merged, callback_url: CALLBACK_URL });
   }
 
-  /** 编排时试对焦：直接调设备的镜头对焦接口，不影响画布内容。 */
+  /** 编排时试对焦：同步执行一个镜头对焦任务，不影响画布内容。 */
   async function handleStartFocus() {
     setFocusing(true);
     setFocusResult(null);
     try {
-      const result = await executeCameraFocus(deviceKey, { ...FOCUS_DEFAULTS });
-      setFocusResult(result);
+      const outcome = await runDeviceTask(deviceKey, "camera_focus", FOCUS_DEFAULTS);
+      setFocusResult(outcome.result);
     } catch (error) {
       setFocusResult({
         code: -1,

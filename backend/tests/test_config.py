@@ -61,7 +61,6 @@ devices:
     assert settings.mongo.database == "spec_labos"
     assert settings.rabbitmq.host == "100.84.59.58"
     assert settings.apis.nmr.base_url == ""
-    assert settings.apis.raman.result_base_url == ""
     assert settings.device_images.image_dir == str((tmp_path / "images").resolve())
     assert settings.datahub.database == "speclabos_data"
     assert settings.runtime.sim_mode is True

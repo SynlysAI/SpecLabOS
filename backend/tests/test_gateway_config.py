@@ -45,5 +45,5 @@ def test_devices_sort_by_their_own_display_order_first() -> None:
         unregister_device("gw_middle")
         unregister_device("gw_unlisted")
 
-    assert order.index("ir_2278") < order.index("gw_middle") < order.index("raman_2278")
+    assert order.index("ir_2278") < order.index("gw_middle") < order.index("lcms_2278")
     assert order.index("gw_unlisted") > order.index("micro_108")

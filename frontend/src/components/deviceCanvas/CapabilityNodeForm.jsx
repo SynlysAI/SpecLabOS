@@ -37,17 +37,25 @@ function buildReferences(previousNodes, catalog) {
 }
 
 /**
- * 需要用专用表单的参数：按动作匹配，键是参数路径。能力键在同类设备间共用，
- * 所以不限定设备，换一台同型号的设备也有专用表单。
+ * 需要用专用表单的参数：键是参数路径。
+ *
+ * 历史接口设备按动作匹配，能力键在同类设备间共用，所以不限定设备。
+ * 经设备网关接入的设备没有专属动作，按厂商前缀加任务类型匹配：它的采集
+ * 节点是标准任务节点，任务参数里的 capture 用同一个专用表单。
  *
  * Args:
  *     data: 节点数据。
+ *     taskNode: 是否是标准设备的任务节点。
  *
  * Returns:
  *     参数路径到组件的映射。
  */
-function buildOverrides(data) {
-  if (data?.actionKey === "raman.capture") {
+function buildOverrides(data, taskNode = false) {
+  const isRamanCapture = taskNode
+    ? String(data?.actionKey || "").startsWith("raman.") &&
+      data?.params?.task_type === "capture"
+    : data?.actionKey === "raman.capture";
+  if (isRamanCapture) {
     return { capture: RamanCaptureField };
   }
   return {};
@@ -164,6 +172,7 @@ export default function CapabilityNodeForm({
               disabled={disabled}
               references={references}
               depth={1}
+              overrides={buildOverrides(safe, true)}
             />
           ) : (
             <div className="dc-hint">这个任务的参数定义暂不可用</div>
