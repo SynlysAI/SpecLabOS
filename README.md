@@ -97,7 +97,7 @@ API 接入的设备也能用画布编排：选一台设备，把它的能力拖�
 
 ### 标准接口设备接入
 
-按《实验室设备接入 API 标准》（`docs/device-access-api-standard.md`）实现的设备，只需要加一份配置，不用写设备模块。
+按《实验室设备接入 API 标准》（SLS-PR-01，正文在 [SmartLabStandards](https://github.com/SynlysAI/SmartLabStandards/blob/main/protocols/device-access-api-standard.md) 仓库）实现的设备，只需要加一份配置，不用写设备模块。
 
 1. 复制 `backend/app/device_integrations/_standard_api_template/device.yaml` 到 `backend/app/device_integrations/<设备目录>/device.yaml`，填好 `vendor`、`category` 和实例信息。
 2. 设备的真实地址放在不入库的 `config/devices.yaml` 里（`devices.items.<设备ID>.endpoints.base_url`），令牌放在环境变量里，变量名写在 `auth_token_env`。
