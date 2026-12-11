@@ -11,6 +11,8 @@ from uuid import uuid4
 import requests
 from requests import exceptions as request_exceptions
 
+from app.adapters.standard_api_client import StandardApiError
+from app.adapters.standard_api_config import STANDARD_ADAPTER_TYPE, build_standard_client
 from app.core.config import get_settings
 from app.devices.registry import get_local_executor
 from app.domain.device import DeviceResource
@@ -89,6 +91,9 @@ class DeviceStatusService:
             self._mark_disabled(device)
             return device
         if device.adapter_type == "smartaccess":
+            return device
+        if device.adapter_type == STANDARD_ADAPTER_TYPE:
+            self._refresh_standard_device(device)
             return device
         if self._has_config_probe(device.device_id):
             self._refresh_by_config_probe(device)
@@ -602,3 +607,53 @@ class DeviceStatusService:
         if status is not None:
             return f"状态接口已响应，状态: {status}"
         return "状态接口已响应"
+
+    def _refresh_standard_device(self, device: DeviceResource) -> None:
+        """按标准接口读取设备状态。
+
+        Args:
+            device: 待刷新设备。
+        """
+        spec = StatusProbeSpec(
+            "standard.device_status",
+            source="standard_api",
+            timeout_seconds=self._standard_status_timeout(device.device_id),
+        )
+        try:
+            client = build_standard_client(device.device_id)
+            result = client.with_timeout(spec.timeout_seconds).get_device_status()
+        except StandardApiError as exc:
+            if exc.code in (40101, 40301):
+                device.connection_status = "online"
+                device.execution_status = "error"
+                device.data_status = "unknown"
+                device.status_sources = [spec.source, spec.capability_key]
+                device.status_message = f"设备状态接口认证失败：{exc.message}"
+            else:
+                self._mark_offline(
+                    device,
+                    f"设备状态接口不可达：{exc.message}",
+                    spec,
+                )
+            return
+        self._mark_connected(device, result, spec)
+        status = str(result.get("status") or "").upper()
+        if status == "MAINTENANCE":
+            device.maintenance_status = "maintenance"
+        if status == "ERROR":
+            device.execution_status = "error"
+
+    @staticmethod
+    def _standard_status_timeout(device_id: str) -> float:
+        """读取标准设备的状态查询超时。
+
+        Args:
+            device_id: 设备标识。
+
+        Returns:
+            超时时间（秒），没配置时取默认的 1 秒。
+        """
+        item_config = get_settings().devices.items.get(device_id)
+        if item_config is not None and item_config.status_timeout_seconds:
+            return float(item_config.status_timeout_seconds)
+        return DEFAULT_STATUS_TIMEOUT_SECONDS
