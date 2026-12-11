@@ -2,9 +2,11 @@
 
 import threading
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gateway.app import GATEWAY_VERSION, RetentionRunner
+from gateway.config import ConfigError
 from gateway.store import TaskStore
 from gateway.tasks import TaskManager
 from tests.support import build_app
@@ -73,14 +75,66 @@ def test_devices_list_entries(tmp_path) -> None:
     app.state.manager.shutdown(wait_seconds=0)
 
 
-def test_auth_is_disabled_without_token(tmp_path, monkeypatch) -> None:
-    """没配令牌变量名，或环境变量为空时不校验。"""
-    monkeypatch.delenv("GATEWAY_TEST_TOKEN", raising=False)
-    app = build_app(tmp_path, token_env="GATEWAY_TEST_TOKEN")
+def test_auth_is_disabled_when_token_env_is_empty(tmp_path) -> None:
+    """token_env 为空时不校验鉴权（仅限开发环境）。"""
+    app = build_app(tmp_path, token_env="")
     client = TestClient(app)
 
     assert client.get("/api/v1/devices").status_code == 200
     assert client.get("/d/demo-01/api/v1/tasks").status_code == 200
+    app.state.manager.shutdown(wait_seconds=0)
+
+
+def test_missing_token_env_value_fails_startup(tmp_path, monkeypatch) -> None:
+    """配置了 token_env 但环境变量未设置时，网关拒绝启动并点出变量名。"""
+    monkeypatch.delenv("GATEWAY_TEST_TOKEN", raising=False)
+
+    with pytest.raises(ConfigError) as exc_info:
+        build_app(tmp_path, token_env="GATEWAY_TEST_TOKEN")
+
+    assert "GATEWAY_TEST_TOKEN" in str(exc_info.value)
+
+
+def test_devices_list_skips_device_whose_get_info_fails(tmp_path, monkeypatch) -> None:
+    """两台设备里一台的 get_info 抛错时，清单接口仍返回 200 且只包含好的那台。"""
+    app = build_app(
+        tmp_path,
+        {"demo-01": {"package": "demo"}, "demo-02": {"package": "demo"}},
+    )
+
+    def broken_info() -> dict:
+        """模拟单台设备读取信息失败。"""
+        raise RuntimeError("设备信息读取失败")
+
+    monkeypatch.setattr(app.state.loaded_devices[0].device, "get_info", broken_info)
+    client = TestClient(app)
+
+    response = client.get("/api/v1/devices")
+
+    assert response.status_code == 200
+    items = response.json()["data"]["items"]
+    assert [item["device_id"] for item in items] == ["demo-02"]
+    app.state.manager.shutdown(wait_seconds=0)
+
+
+def test_unexpected_route_error_returns_standard_envelope(tmp_path) -> None:
+    """任意接口抛出未预期异常时，全局兜底返回 500 与 50001 标准包络。"""
+    app = build_app(tmp_path)
+
+    @app.get("/api/v1/_boom")
+    def boom() -> dict:
+        """测试用路由，直接抛未预期异常。"""
+        raise RuntimeError("意外崩溃")
+
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.get("/api/v1/_boom")
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["code"] == 50001
+    assert body["message"] == "网关内部错误"
+    assert body["data"] is None
     app.state.manager.shutdown(wait_seconds=0)
 
 

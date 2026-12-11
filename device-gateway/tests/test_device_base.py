@@ -218,3 +218,21 @@ def test_raise_if_canceled() -> None:
 
     with pytest.raises(TaskCanceled):
         context.raise_if_canceled()
+
+
+def test_take_cancel_sets_flag_and_drains_callbacks_once() -> None:
+    """take_cancel 置位取消标志并取走停止函数而不执行，再次调用返回空列表。"""
+    calls: list[str] = []
+    context = TaskContext("T-1", {})
+    context.on_stop(lambda: calls.append("一"))
+    context.on_stop(lambda: calls.append("二"))
+
+    first = context.take_cancel()
+
+    assert context.cancel_requested is True
+    assert len(first) == 2
+    assert calls == []
+    assert context.take_cancel() == []
+    for callback in first:
+        callback()
+    assert calls == ["一", "二"]

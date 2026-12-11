@@ -3,7 +3,7 @@
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from threading import Event
+from threading import Event, Lock
 from typing import Any, Callable
 
 from gateway.errors import TaskCanceled
@@ -115,6 +115,19 @@ def task_type(
     return decorator
 
 
+def run_stop_callbacks(callbacks: list[Callable[[], None]]) -> None:
+    """依次执行停止函数，单个失败不影响其余。
+
+    Args:
+        callbacks: 停止函数列表。
+    """
+    for callback in callbacks:
+        try:
+            callback()
+        except Exception:  # noqa: BLE001 - 停止函数失败不掩盖停止请求本身
+            logger.warning("停止函数执行失败", exc_info=True)
+
+
 class TaskContext:
     """任务上下文：任务方法用它上报进度、等待和感知停止请求。"""
 
@@ -135,6 +148,7 @@ class TaskContext:
         self._params = params
         self._on_progress = on_progress
         self._cancel_event = Event()
+        self._lock = Lock()
         self._stop_callbacks: list[Callable[[], None]] = []
 
     @property
@@ -182,10 +196,12 @@ class TaskContext:
         Args:
             callback: 无参函数。
         """
-        if self._cancel_event.is_set():
-            self._run_stop_callbacks([callback])
-            return
-        self._stop_callbacks.append(callback)
+        with self._lock:
+            if not self._cancel_event.is_set():
+                self._stop_callbacks.append(callback)
+                return
+        # 锁外执行，避免停止函数耗时或重入引发死锁
+        run_stop_callbacks([callback])
 
     def raise_if_canceled(self) -> None:
         """收到停止请求时抛出 TaskCanceled。
@@ -196,25 +212,21 @@ class TaskContext:
         if self._cancel_event.is_set():
             raise TaskCanceled("任务被停止")
 
-    def request_cancel(self) -> None:
-        """发出停止请求：置位，并调用已登记的停止函数。由任务管理器调用。"""
-        self._cancel_event.set()
-        callbacks = self._stop_callbacks
-        self._stop_callbacks = []
-        self._run_stop_callbacks(callbacks)
+    def take_cancel(self) -> list[Callable[[], None]]:
+        """置位停止标志并取走已登记的停止函数，不在此执行。
 
-    @staticmethod
-    def _run_stop_callbacks(callbacks: list[Callable[[], None]]) -> None:
-        """依次执行停止函数，单个失败不影响其余。
-
-        Args:
-            callbacks: 停止函数列表。
+        Returns:
+            已登记的停止函数列表；再次调用返回空列表。
         """
-        for callback in callbacks:
-            try:
-                callback()
-            except Exception:  # noqa: BLE001 - 停止函数失败不掩盖停止请求本身
-                logger.warning("停止函数执行失败", exc_info=True)
+        with self._lock:
+            self._cancel_event.set()
+            callbacks = self._stop_callbacks
+            self._stop_callbacks = []
+            return callbacks
+
+    def request_cancel(self) -> None:
+        """发出停止请求：置位，并同步调用已登记的停止函数。"""
+        run_stop_callbacks(self.take_cancel())
 
 
 class Device(ABC):

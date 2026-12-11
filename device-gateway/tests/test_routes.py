@@ -377,3 +377,97 @@ def test_status_unexpected_error_maps_to_50001_without_breaking_others(tmp_path,
         time.sleep(0.02)
     assert final["status"] == "COMPLETED"
     app.state.manager.shutdown(wait_seconds=0)
+
+
+def test_results_maps_list_files_device_error_and_unreachable(gateway, monkeypatch) -> None:
+    """列文件抛 DeviceError 返回 42001 原文；抛 DeviceUnreachable 返回 50001 原文。"""
+    created = _create(gateway.client, "measure", {"sample": "S-A4-HTTP"})
+    _wait_terminal(gateway.client, created["task_id"])
+
+    def fail_device(task: dict) -> list[dict]:
+        """模拟设备侧业务错误。
+
+        Args:
+            task: 任务对象。
+        """
+        raise DeviceError("结果目录权限不足")
+
+    monkeypatch.setattr(gateway.device, "list_files", fail_device)
+    err_resp = gateway.client.get(f"{PREFIX}/tasks/{created['task_id']}/results")
+    assert err_resp.status_code == 422
+    assert err_resp.json()["code"] == 42001
+    assert err_resp.json()["message"] == "结果目录权限不足"
+
+    def fail_unreachable(task: dict) -> list[dict]:
+        """模拟设备不可达。
+
+        Args:
+            task: 任务对象。
+        """
+        raise DeviceUnreachable("结果接口连接超时")
+
+    monkeypatch.setattr(gateway.device, "list_files", fail_unreachable)
+    down_resp = gateway.client.get(f"{PREFIX}/tasks/{created['task_id']}/results")
+    assert down_resp.status_code == 500
+    assert down_resp.json()["code"] == 50001
+    assert down_resp.json()["message"] == "结果接口连接超时"
+
+
+def test_download_sanitizes_quotes_and_newlines_and_fallbacks_missing_name(
+    gateway, monkeypatch
+) -> None:
+    """文件名含引号和换行时下载返回 200 且头里不含引号或换行；缺 name 用 file_id 兜底。"""
+    monkeypatch.setattr(
+        gateway.device,
+        "list_files",
+        lambda task: [
+            {"file_id": "F-DIRTY", "name": 'bad"name\r\n.csv'},
+            {"file_id": "F-NONAME"},
+        ],
+    )
+    monkeypatch.setattr(
+        gateway.device,
+        "read_file",
+        lambda task, file_id: (b"ok\n", "text/csv"),
+    )
+    created = _create(gateway.client, "measure", {"sample": "S-A4-DL"})
+    _wait_terminal(gateway.client, created["task_id"])
+
+    dirty = gateway.client.get(f"{PREFIX}/tasks/{created['task_id']}/files/F-DIRTY/download")
+    assert dirty.status_code == 200
+    disposition = dirty.headers["content-disposition"]
+    assert "\r" not in disposition and "\n" not in disposition
+    assert disposition == 'attachment; filename="bad\'name  .csv"'
+
+    fallback = gateway.client.get(f"{PREFIX}/tasks/{created['task_id']}/files/F-NONAME/download")
+    assert fallback.status_code == 200
+    assert fallback.headers["content-disposition"] == 'attachment; filename="F-NONAME"'
+
+
+def test_device_info_unexpected_error_returns_50001(gateway, monkeypatch) -> None:
+    """设备的 get_info 抛未预期异常时，info 接口返回 500 与 50001 包络。"""
+
+    def broken() -> dict:
+        """模拟读取设备信息抛未预期异常。"""
+        raise RuntimeError("硬件信息损坏")
+
+    monkeypatch.setattr(gateway.device, "get_info", broken)
+
+    response = gateway.client.get(f"{PREFIX}/device/info")
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["code"] == 50001
+    assert body["data"] is None
+
+
+def test_device_status_non_mapping_returns_50001(gateway, monkeypatch) -> None:
+    """设备的 get_status 返回不可转字典的对象时，状态接口返回 500 与 50001 包络。"""
+    monkeypatch.setattr(gateway.device, "get_status", lambda: 12345)
+
+    response = gateway.client.get(f"{PREFIX}/device/status")
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["code"] == 50001
+    assert body["data"] is None

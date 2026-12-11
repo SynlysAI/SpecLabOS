@@ -1,6 +1,7 @@
 """任务账本与任务管理器测试。"""
 
 import sqlite3
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 
 from gateway.device_base import DeviceInstance, TaskContext, task_type
 from gateway.envelope import now_text
-from gateway.errors import DeviceUnreachable
+from gateway.errors import DeviceError, DeviceUnreachable
 from gateway.loader import load_package
 from gateway.store import TaskStore
 from gateway.tasks import CANCELED_ERROR, RESTART_ERROR, TaskError, TaskManager
@@ -268,9 +269,49 @@ def test_stop_hook_registered_by_task_is_called() -> None:
 
     manager.stop_task(device, running["task_id"])
 
+    _wait_until(lambda: HOOK_CALLS == [running["task_id"]])
     assert HOOK_CALLS == [running["task_id"]]
     assert _wait_terminal(manager, device, running["task_id"])["status"] == "CANCELED"
     manager.shutdown()
+
+
+def test_slow_stop_hook_does_not_block_stop_task() -> None:
+    """停止函数很慢时，stop_task 仍在 1 秒内返回，不被回调拖住。"""
+    profile, device_class = _load_demo()
+    hook_started = threading.Event()
+
+    class SlowStopDevice(device_class):
+        """停止函数阻塞 3 秒的示例设备。"""
+
+        @task_type("slow_stop_run", name="慢停止任务")
+        def slow_stop_run(self, params: dict, task: TaskContext) -> dict:
+            """登记一个耗时 3 秒的停止函数。"""
+
+            def slow_stop() -> None:
+                """模拟慢响应的厂商停止接口。"""
+                hook_started.set()
+                time.sleep(3)
+
+            task.on_stop(slow_stop)
+            task.report(10, "运行中")
+            for _ in range(100):
+                task.sleep(0.05)
+            return {"done": True}
+
+    device = SlowStopDevice(DeviceInstance(device_id="demo-slow-stop", package="demo"), profile)
+    manager = TaskManager(TaskStore(":memory:"))
+    running = manager.create_task(device, {"task_type": "slow_stop_run", "auto_start": True})
+    _wait_until(lambda: manager.get_task(device, running["task_id"])["progress"] > 0)
+
+    started = time.monotonic()
+    stopped = manager.stop_task(device, running["task_id"])
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 1.0
+    assert stopped["task_id"] == running["task_id"]
+    assert hook_started.wait(timeout=2.0)
+    assert _wait_terminal(manager, device, running["task_id"])["status"] == "CANCELED"
+    manager.shutdown(wait_seconds=0)
 
 
 def test_failed_task_carries_device_error(setup) -> None:
@@ -552,5 +593,125 @@ def test_shutdown_requests_stop_and_waits() -> None:
 
     manager.shutdown()
 
+    _wait_until(lambda: HOOK_CALLS == [running["task_id"]])
     assert HOOK_CALLS == [running["task_id"]]
     assert _wait_terminal(manager, device, running["task_id"])["status"] == "CANCELED"
+
+
+def test_terminal_write_and_busy_release_are_atomic(setup) -> None:
+    """写终态与释放设备忙状态在同一锁块内：终态写入后首次放锁时可立刻建新任务，不会被 41002 拦住。"""
+    device, manager = setup
+    pending_check = threading.Event()
+    checked = threading.Event()
+    probe_result: dict = {}
+    original_update = manager._store.update
+    real_lock = manager._lock
+
+    class ReleaseProbeLock:
+        """在终态写入后的首次放锁瞬间探测忙状态并尝试创建新任务。"""
+
+        def __enter__(self):
+            """委托加锁。
+
+            Returns:
+                底层的可重入锁。
+            """
+            return real_lock.__enter__()
+
+        def __exit__(self, exc_type, exc, tb):
+            """委托放锁；若刚刚写完终态，立刻在锁外尝试创建下一个任务。
+
+            Args:
+                exc_type: 异常类型。
+                exc: 异常实例。
+                tb: 异常回溯对象。
+
+            Returns:
+                底层锁退出的返回值。
+            """
+            result = real_lock.__exit__(exc_type, exc, tb)
+            if pending_check.is_set():
+                pending_check.clear()
+                probe_result["current_task_id"] = manager.current_task_id(device.device_id)
+                try:
+                    probe_result["following"] = manager.create_task(
+                        device,
+                        {"task_type": "measure", "params": {"sample": "S-A2-2"}, "auto_start": True},
+                    )
+                except Exception as err:  # noqa: BLE001 - 记录探测结果供主线程断言
+                    probe_result["error"] = err
+                finally:
+                    checked.set()
+            return result
+
+    def hooked_update(task_id: str, **fields) -> None:
+        """写完终态后标记待探测。
+
+        Args:
+            task_id: 任务 ID。
+            fields: 要更新的列。
+        """
+        original_update(task_id, **fields)
+        if fields.get("status") in TERMINAL and not checked.is_set():
+            pending_check.set()
+
+    manager._lock = ReleaseProbeLock()
+    manager._store.update = hooked_update
+    first = manager.create_task(
+        device, {"task_type": "measure", "params": {"sample": "S-A2-1"}, "auto_start": True}
+    )
+    assert _wait_terminal(manager, device, first["task_id"])["status"] == "COMPLETED"
+    assert checked.wait(timeout=5.0)
+    assert "error" not in probe_result, f"写终态后放锁时仍被判忙：{probe_result.get('error')}"
+    assert probe_result["current_task_id"] is None
+    assert _wait_terminal(manager, device, probe_result["following"]["task_id"])["status"] == "COMPLETED"
+
+
+def test_list_files_maps_device_errors_and_drops_missing_file_id(setup, monkeypatch) -> None:
+    """列文件时 DeviceError 映射 42001、DeviceUnreachable 映射 50001，缺 file_id 的条目被丢弃。"""
+    device, manager = setup
+    created = manager.create_task(
+        device, {"task_type": "measure", "params": {"sample": "S-A4"}, "auto_start": True}
+    )
+    _wait_terminal(manager, device, created["task_id"])
+
+    def fail_device(task: dict) -> list[dict]:
+        """模拟设备侧业务错误。
+
+        Args:
+            task: 任务对象。
+        """
+        raise DeviceError("存储卡只读")
+
+    monkeypatch.setattr(device, "list_files", fail_device)
+    with pytest.raises(TaskError) as exc_info:
+        manager.get_results(device, created["task_id"])
+    assert exc_info.value.code == 42001
+    assert exc_info.value.message == "存储卡只读"
+
+    def fail_unreachable(task: dict) -> list[dict]:
+        """模拟设备不可达。
+
+        Args:
+            task: 任务对象。
+        """
+        raise DeviceUnreachable("文件服务连不上")
+
+    monkeypatch.setattr(device, "list_files", fail_unreachable)
+    with pytest.raises(TaskError) as exc_info:
+        manager.get_results(device, created["task_id"])
+    assert exc_info.value.code == 50001
+    assert exc_info.value.message == "文件服务连不上"
+
+    monkeypatch.setattr(
+        device,
+        "list_files",
+        lambda task: [
+            {"name": "no-id.csv"},
+            {"file_id": None, "name": "null-id.csv"},
+            {"file_id": "  ", "name": "blank-id.csv"},
+            {"file_id": "F-0001", "name": "ok.csv"},
+        ],
+    )
+    results = manager.get_results(device, created["task_id"])
+    assert results["file_ids"] == ["F-0001"]

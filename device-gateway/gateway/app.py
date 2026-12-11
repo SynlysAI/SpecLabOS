@@ -1,5 +1,6 @@
 """应用装配：加载配置与设备包，挂路由，处理鉴权与错误。"""
 
+import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -11,7 +12,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from gateway.config import AuthConfig, load_config
+from gateway.config import AuthConfig, ConfigError, load_config
 from gateway.envelope import HTTP_STATUS_BY_CODE, ApiError, error_body, ok
 from gateway.loader import DEFAULT_DEVICES_DIR, build_devices
 from gateway.routes import device_router, device_summary
@@ -74,21 +75,34 @@ class RetentionRunner:
 def build_auth_dependency(config: AuthConfig) -> Callable:
     """按配置构造鉴权依赖。
 
-    没配令牌变量名，或环境变量为空时不校验，仅限开发环境。
+    auth.token_env 留空时不校验，仅限开发环境；配置了变量名但环境变量没有设置时
+    拒绝启动，避免鉴权静默关闭。
 
     Args:
         config: 鉴权配置。
 
     Returns:
         FastAPI 的依赖函数。
+
+    Raises:
+        ConfigError: 已配置 token_env，但对应环境变量未设置或为空。
     """
-    token = os.environ.get(config.token_env, "").strip() if config.token_env else ""
-    if not token:
+    token_env = (config.token_env or "").strip()
+    if not token_env:
 
         async def allow() -> None:
-            """未配置令牌，不校验。"""
+            """未配置令牌变量名，不校验。"""
 
         return allow
+
+    token = os.environ.get(token_env, "").strip()
+    if not token:
+        raise ConfigError(
+            f"已配置 auth.token_env={token_env}，但环境变量没有设置；"
+            "开发环境请把 auth.token_env 留空"
+        )
+    expected_token = token.encode("utf-8")
+    expected_bearer = f"Bearer {token}".encode("utf-8")
 
     async def require_token(
         authorization: str | None = Header(default=None),
@@ -103,7 +117,13 @@ def build_auth_dependency(config: AuthConfig) -> Callable:
         Raises:
             ApiError: 令牌缺失或不匹配（40101）。
         """
-        if authorization == f"Bearer {token}" or x_api_key == token:
+        if (
+            authorization is not None
+            and hmac.compare_digest(authorization.encode("utf-8"), expected_bearer)
+        ) or (
+            x_api_key is not None
+            and hmac.compare_digest(x_api_key.encode("utf-8"), expected_token)
+        ):
             return
         raise ApiError("认证失败：Token 缺失、无效或已过期", code=40101)
 
@@ -127,6 +147,7 @@ def create_app(
         FastAPI 应用，state 上带 config、store、manager、loaded_devices。
     """
     config = load_config(config_path)
+    require_token = build_auth_dependency(config.auth)
     store = _open_store(config.store.path)
     manager = TaskManager(store)
     loaded = build_devices(config, devices_dir or DEFAULT_DEVICES_DIR)
@@ -153,7 +174,7 @@ def create_app(
     )
     application.add_exception_handler(ApiError, _api_error_handler)
     application.add_exception_handler(RequestValidationError, _validation_error_handler)
-    require_token = build_auth_dependency(config.auth)
+    application.add_exception_handler(Exception, _unexpected_error_handler)
     for item in loaded:
         application.include_router(device_router(item.device, manager, require_token))
 
@@ -165,7 +186,15 @@ def create_app(
     @application.get("/api/v1/devices", dependencies=[Depends(require_token)])
     def list_devices() -> dict:
         """返回托管的设备清单，供平台发现设备。"""
-        return ok({"items": [device_summary(item) for item in loaded]})
+        items = []
+        for item in loaded:
+            try:
+                items.append(device_summary(item))
+            except Exception:  # noqa: BLE001 - 单台设备出错不影响其余设备被发现
+                logger.exception(
+                    "读取设备 %s 清单条目失败，已跳过", item.device.device_id
+                )
+        return ok({"items": items})
 
     application.state.config = config
     application.state.store = store
@@ -200,3 +229,9 @@ def _validation_error_handler(_request: Request, exc: RequestValidationError) ->
     location = ".".join(str(part) for part in first.get("loc", ())) or "请求体"
     message = f"参数校验失败：{location} {first.get('msg', '不合法')}"
     return JSONResponse(status_code=400, content=error_body(40001, message))
+
+
+def _unexpected_error_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    """兜底处理未预期异常，保证任何接口出错都返回统一包络。"""
+    logger.exception("网关处理请求时发生未预期错误")
+    return JSONResponse(status_code=500, content=error_body(50001, "网关内部错误"))

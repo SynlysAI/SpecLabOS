@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from jsonschema import Draft202012Validator
 
-from gateway.device_base import Device, TaskContext, TaskTypeSpec
+from gateway.device_base import Device, TaskContext, TaskTypeSpec, run_stop_callbacks
 from gateway.envelope import now_text
 from gateway.errors import DeviceError, DeviceUnreachable, TaskCanceled
 from gateway.store import TaskStore
@@ -210,8 +210,15 @@ class TaskManager:
                 self._store.update(task_id, step="停止中")
                 record["step"] = "停止中"
         if context is not None:
-            # 在锁外执行停止函数：它可能要调厂商接口，不能拖住其它设备
-            context.request_cancel()
+            callbacks = context.take_cancel()
+            if callbacks:
+                # 在独立线程里执行停止函数：它可能要调厂商接口，不能拖住停止接口
+                threading.Thread(
+                    target=run_stop_callbacks,
+                    args=(callbacks,),
+                    name=f"stop-{device.device_id}-{task_id}",
+                    daemon=True,
+                ).start()
         return public_task(record)
 
     def get_task(self, device: Device, task_id: str) -> dict[str, Any]:
@@ -289,7 +296,7 @@ class TaskManager:
             "status": record["status"],
             "metrics": [],
             "data": data,
-            "file_ids": [str(item.get("file_id")) for item in self.list_files(device, task)],
+            "file_ids": [str(item["file_id"]) for item in self.list_files(device, task)],
         }
 
     def list_files(self, device: Device, task: dict[str, Any]) -> list[dict[str, Any]]:
@@ -300,17 +307,27 @@ class TaskManager:
             task: 任务对象。
 
         Returns:
-            文件对象列表。
+            含有效 file_id 的文件对象列表。
 
         Raises:
-            TaskError: 设备包读取文件清单出错（50001）。
+            TaskError: 设备不可达（50001）、设备侧业务错误（42001）或其它未预期错误（50001）。
         """
         try:
             files = device.list_files(task)
+        except DeviceUnreachable as exc:
+            raise TaskError(exc.message, code=50001) from exc
+        except DeviceError as exc:
+            raise TaskError(exc.message, code=42001) from exc
         except Exception:  # noqa: BLE001 - 设备包的异常转成标准错误码
             logger.exception("设备 %s 读取任务 %s 的文件清单出错", device.device_id, task.get("task_id"))
             raise TaskError("读取任务文件清单失败", code=50001) from None
-        return [item for item in files or [] if isinstance(item, dict)]
+        return [
+            item
+            for item in files or []
+            if isinstance(item, dict)
+            and item.get("file_id") is not None
+            and str(item.get("file_id")).strip()
+        ]
 
     def recover_after_restart(self) -> int:
         """把上次进程遗留的未结束任务标为失败，并注明原因。
@@ -365,9 +382,17 @@ class TaskManager:
         with self._lock:
             contexts = list(self._contexts.values())
             threads = list(self._threads.values())
+        callbacks = []
         for context in contexts:
-            # 在锁外执行停止函数：它可能要调厂商接口，不能拖住其它设备
-            context.request_cancel()
+            callbacks.extend(context.take_cancel())
+        if callbacks:
+            # 在独立线程里统一执行停止函数，避免单个慢设备拖住停机等待时限
+            threading.Thread(
+                target=run_stop_callbacks,
+                args=(callbacks,),
+                name="task-shutdown-stop",
+                daemon=True,
+            ).start()
         deadline = time.monotonic() + max(float(wait_seconds), 0.0)
         for thread in threads:
             thread.join(timeout=max(deadline - time.monotonic(), 0.0))
@@ -530,8 +555,8 @@ class TaskManager:
                 {"code": PACKAGE_ERROR_CODE, "message": f"设备包执行出错：{exc}"},
                 None,
             )
-        try:
-            with self._lock:
+        with self._lock:
+            try:
                 fields: dict[str, Any] = {
                     "status": status,
                     "step": "",
@@ -542,10 +567,9 @@ class TaskManager:
                 if status == "COMPLETED":
                     fields["progress"] = 100
                 self._finish(task_id, **fields)
-        except Exception:  # noqa: BLE001 - 写终态失败不能挡住内存表清理
-            logger.exception("任务 %s 写终态失败，将由下次启动时标记为失败", task_id)
-        finally:
-            with self._lock:
+            except Exception:  # noqa: BLE001 - 写终态失败不能挡住内存表清理
+                logger.exception("任务 %s 写终态失败，将由下次启动时标记为失败", task_id)
+            finally:
                 if self._running.get(device.device_id) == task_id:
                     self._running.pop(device.device_id)
                 self._contexts.pop(task_id, None)

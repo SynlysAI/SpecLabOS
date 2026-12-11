@@ -46,7 +46,7 @@ def device_router(
     @router.get("/device/info")
     def get_device_info() -> dict:
         """返回设备信息与能力声明。"""
-        return ok(device.get_info())
+        return ok(_call_device(device, "读取设备信息", device.get_info))
 
     @router.get("/device/status")
     def get_device_status() -> dict:
@@ -139,9 +139,11 @@ def device_router(
         items = _call(manager.list_files, device, task)
         filename = next(
             (
-                str(item.get("name"))
+                str(item["name"]).strip()
                 for item in items
                 if str(item.get("file_id")) == file_id
+                and item.get("name") is not None
+                and str(item.get("name")).strip()
             ),
             file_id,
         )
@@ -236,8 +238,8 @@ def _call_device(device: Device, action: str, fn: Callable[[], Any]) -> Any:
 def _content_disposition(filename: str) -> str:
     """构造下载响应的 Content-Disposition 头。
 
-    文件名全是 ASCII 时直接放进去；含其它字符时按 RFC 5987 追加百分号编码的
-    filename*，保证中英文文件名均正常。
+    先清理文件名里的换行和引号，避免破坏响应头结构；文件名全是 ASCII 时直接
+    放进去，含其它字符时按 RFC 5987 追加百分号编码的 filename*，保证中英文文件名均正常。
 
     Args:
         filename: 文件名。
@@ -245,9 +247,10 @@ def _content_disposition(filename: str) -> str:
     Returns:
         Content-Disposition 头的值。
     """
-    if filename.isascii():
-        return f'attachment; filename="{filename}"'
-    return f"attachment; filename=\"download\"; filename*=UTF-8''{quote(filename)}"
+    safe = filename.replace("\r", " ").replace("\n", " ").replace('"', "'")
+    if safe.isascii():
+        return f'attachment; filename="{safe}"'
+    return f"attachment; filename=\"download\"; filename*=UTF-8''{quote(safe)}"
 
 
 def _device_status(device: Device, manager: TaskManager) -> dict:
@@ -265,7 +268,11 @@ def _device_status(device: Device, manager: TaskManager) -> dict:
     Raises:
         ApiError: 读取状态失败。
     """
-    status = dict(_call_device(device, "读取设备状态", device.get_status) or {})
+    status = _call_device(
+        device,
+        "读取设备状态",
+        lambda: dict(device.get_status() or {}),
+    )
     current = manager.current_task_id(device.device_id)
     if current is not None:
         status["status"] = "BUSY"

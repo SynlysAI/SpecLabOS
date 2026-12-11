@@ -89,7 +89,11 @@ def load_config(path: str | Path | None = None) -> GatewayConfig:
     if not path.is_file():
         raise ConfigError(f"找不到网关配置文件：{path}")
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"网关配置文件无法读取，需要 UTF-8 编码：{path}：{exc}") from exc
+    try:
+        raw = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
         raise ConfigError(f"网关配置文件不是合法的 YAML：{path}：{exc}") from exc
     if not isinstance(raw, dict):

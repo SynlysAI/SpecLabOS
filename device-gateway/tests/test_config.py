@@ -75,3 +75,14 @@ def test_load_config_rejects_non_mapping(tmp_path: Path) -> None:
         load_config(config_file)
 
     assert "顶层必须是对象" in str(exc_info.value)
+
+
+def test_load_config_rejects_non_utf8_file(tmp_path: Path) -> None:
+    """非 UTF-8 编码的配置文件报 ConfigError 并提示需要 UTF-8。"""
+    config_file = tmp_path / "gateway.yaml"
+    config_file.write_bytes("devices:\n  demo:\n    package: demo\n    name: 中文名称\n".encode("gbk"))
+
+    with pytest.raises(ConfigError) as exc_info:
+        load_config(config_file)
+
+    assert "UTF-8" in str(exc_info.value)
