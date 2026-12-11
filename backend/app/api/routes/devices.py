@@ -233,6 +233,9 @@ def run_device_task(
 
     Returns:
         含 task_id、status、result 的字典，result 是任务结果的数据部分。
+
+    Raises:
+        HTTPException: 等待超时返回 504；任务失败或取结果失败返回 502。
     """
     permission_service.assert_control(user, [device_key])
     device = get_device_service().get_device(device_key)
@@ -277,11 +280,17 @@ def run_device_task(
         error = final.get("error")
         reason = error.get("message") if isinstance(error, dict) else str(error or "")
         raise HTTPException(status_code=502, detail=f"任务{status}：{reason or status}")
-    try:
-        results = client.get_task_results(task_id)
-    except StandardApiError:
-        results = {}
-    return {"task_id": task_id, "status": status, "result": results.get("data", results)}
+    result: dict = {}
+    if final.get("result_ready"):
+        try:
+            results = client.get_task_results(task_id)
+        except StandardApiError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"任务已完成，但取结果失败：{exc.message}",
+            ) from exc
+        result = results.get("data", results) if isinstance(results, dict) else {}
+    return {"task_id": task_id, "status": status, "result": result}
 
 
 @router.get("/{device_key}/catalog")

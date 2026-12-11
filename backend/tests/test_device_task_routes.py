@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 import app.repositories.identity_repository as identity_repo
 from app.adapters import standard_api_adapter
+from app.adapters.standard_api_client import StandardApiError
 from app.adapters.standard_api_config import unregister_standard_device
 from app.adapters.standard_capabilities import standard_capability_keys
 from app.adapters.standard_onboarding import onboard_standard_device
@@ -28,29 +29,67 @@ TEST_SECRET = "task-route-test-secret"
 class FakeStandardClient:
     """记录调用的假标准客户端，按预设返回任务对象。"""
 
-    def __init__(self, *, final_status: str = "COMPLETED", error=None) -> None:
+    def __init__(
+        self, *, final_status: str = "COMPLETED", error=None, result_ready: bool = True
+    ) -> None:
         """初始化假客户端。
 
         Args:
             final_status: 查询任务时返回的状态。
             error: 任务失败时的错误信息。
+            result_ready: 查询任务时返回的结果就绪标记。
         """
         self.final_status = final_status
         self.error = error
+        self.result_ready = result_ready
+        self.results_error: StandardApiError | None = None
+        self.results_calls = 0
         self.created: list[dict] = []
         self.actions: list[str] = []
 
     def create_task(self, payload: dict) -> dict:
-        """记下下发内容，返回任务 ID。"""
+        """记下下发内容，返回任务 ID。
+
+        Args:
+            payload: 下发给设备的任务内容。
+
+        Returns:
+            刚创建的任务对象。
+        """
         self.created.append(payload)
         return {"task_id": "T-FAKE00000001", "status": "RUNNING"}
 
     def get_task(self, task_id: str) -> dict:
-        """按预设返回任务状态。"""
-        return {"task_id": task_id, "status": self.final_status, "error": self.error}
+        """按预设返回任务状态。
+
+        Args:
+            task_id: 设备侧任务 ID。
+
+        Returns:
+            任务对象。
+        """
+        return {
+            "task_id": task_id,
+            "status": self.final_status,
+            "error": self.error,
+            "result_ready": self.result_ready,
+        }
 
     def get_task_results(self, task_id: str) -> dict:
-        """返回一份结果。"""
+        """返回一份结果。
+
+        Args:
+            task_id: 设备侧任务 ID。
+
+        Returns:
+            任务结果对象。
+
+        Raises:
+            StandardApiError: 预设了取结果错误时抛出。
+        """
+        self.results_calls += 1
+        if self.results_error is not None:
+            raise self.results_error
         return {
             "task_id": task_id,
             "status": self.final_status,
@@ -60,7 +99,15 @@ class FakeStandardClient:
         }
 
     def task_action(self, action: str, task_id: str) -> dict:
-        """记下控制动作。"""
+        """记下控制动作。
+
+        Args:
+            action: 控制动作名。
+            task_id: 设备侧任务 ID。
+
+        Returns:
+            动作执行后的任务对象。
+        """
         self.actions.append(action)
         return {"task_id": task_id, "status": "CANCELED"}
 
@@ -175,3 +222,33 @@ def test_run_task_times_out_with_504_and_stops_device_task(
     assert response.status_code == 504
     assert "超时" in response.json()["detail"]
     assert fake_client.actions == ["stop"]
+
+
+def test_run_task_reports_result_fetch_failure_as_502(fake_client, standard_device) -> None:
+    """任务已完成但取结果时设备报错，返回 502，说明里带设备给的错误信息。"""
+    fake_client.results_error = StandardApiError(
+        "设备接口返回错误：HTTP 500（/tasks/T-1/results）"
+    )
+
+    response = TestClient(app).post(TASK_URL, json=FOCUS_PAYLOAD)
+
+    assert response.status_code == 502
+    assert (
+        response.json()["detail"]
+        == "任务已完成，但取结果失败：设备接口返回错误：HTTP 500（/tasks/T-1/results）"
+    )
+
+
+def test_run_task_returns_empty_result_when_not_ready(fake_client, standard_device) -> None:
+    """任务已完成但没有结果时返回空结果，不去调取结果接口。"""
+    fake_client.result_ready = False
+
+    response = TestClient(app).post(TASK_URL, json=FOCUS_PAYLOAD)
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "task_id": "T-FAKE00000001",
+        "status": "COMPLETED",
+        "result": {},
+    }
+    assert fake_client.results_calls == 0
