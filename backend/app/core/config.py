@@ -185,6 +185,16 @@ class LlmSettings(BaseModel):
     model: str = "gpt-3.5-turbo"
 
 
+class GatewaySettings(BaseModel):
+    """设备网关配置。"""
+
+    # 网关地址；为空时设备发现关闭
+    url: str = ""
+    # 存放网关访问令牌的环境变量名
+    token_env: str = "DEVICE_GATEWAY_TOKEN"
+    sync_interval_seconds: int = Field(default=60, ge=1)
+
+
 class Settings(BaseModel):
     """系统总配置。"""
 
@@ -201,6 +211,7 @@ class Settings(BaseModel):
     apis: ApiSettings = Field(default_factory=ApiSettings)
     runtime: RuntimeSettings
     devices: DeviceSettings = Field(default_factory=DeviceSettings)
+    gateway: GatewaySettings = Field(default_factory=GatewaySettings)
     llm: LlmSettings = Field(default_factory=LlmSettings)
 
 

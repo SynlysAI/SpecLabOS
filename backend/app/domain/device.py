@@ -36,3 +36,5 @@ class DeviceResource(BaseModel):
     status_sources: list[str] = Field(default_factory=list)
     status_updated_at: datetime | None = None
     status_message: str = ""
+    # 设备列表里的排序值，越小越靠前；由设备网关给出的设备带这个值
+    display_order: int | None = None

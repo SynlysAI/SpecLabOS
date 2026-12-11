@@ -71,10 +71,7 @@ class DeviceService:
         if include_smartaccess:
             devices.extend(self._list_smartaccess_devices())
         self._apply_enabled_config(devices)
-        return sorted(
-            devices,
-            key=lambda device: DEVICE_DISPLAY_ORDER.get(device.device_id, 999),
-        )
+        return sorted(devices, key=DeviceService._display_order)
 
     def list_actions(self, device_key: str) -> list[DeviceCapability]:
         """列出指定设备支持的能力。
@@ -160,6 +157,22 @@ class DeviceService:
                 capability.parameter_schema
             ),
         }
+
+    @staticmethod
+    def _display_order(device: DeviceResource) -> int:
+        """取设备的排序值。
+
+        设备自带排序值时用它；没有的查内置顺序表；都不沾的排在最后。
+
+        Args:
+            device: 设备资源。
+
+        Returns:
+            排序值。
+        """
+        if device.display_order is not None:
+            return device.display_order
+        return DEVICE_DISPLAY_ORDER.get(device.device_id, 999)
 
     @staticmethod
     def _format_updated_at(device: DeviceResource) -> str:
