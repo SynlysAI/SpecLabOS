@@ -10,6 +10,9 @@ from app.domain.models import (
     WorkflowRunRecord,
 )
 
+# 服务重启时中断运行写的原因，运行级摘要与被中断的步骤结果里都是这一句
+INTERRUPTED_ERROR = "服务重启，运行被中断"
+
 
 class WorkflowRepository:
     """工作流定义与运行记录仓储。"""
@@ -267,7 +270,8 @@ class WorkflowRepository:
         """把上次服务遗留的运行中任务标为失败。
 
         服务是单进程部署，重启后这些任务没有线程在推进，留着只会永远停在运行中。
-        排队中的任务不受影响，会由调度器重新执行。
+        排队中的任务不受影响，会由调度器重新执行。原因写进运行级摘要，也写进
+        被中断的步骤结果，运行详情里才看得出这次失败是服务重启造成的。
 
         Returns:
             被标记的运行数量。
@@ -282,7 +286,7 @@ class WorkflowRepository:
                 "status": WorkflowRunStatus.FAILED.value,
                 "finished_at": finished_at,
                 "summary": {
-                    "error": "服务重启，运行被中断",
+                    "error": INTERRUPTED_ERROR,
                     "reason": "interrupted_by_restart",
                 },
             }
@@ -290,5 +294,6 @@ class WorkflowRepository:
                 if step.get("status") == StepRunStatus.RUNNING.value:
                     updates[f"step_runs.{index}.status"] = StepRunStatus.FAILED.value
                     updates[f"step_runs.{index}.finished_at"] = now_text
+                    updates[f"step_runs.{index}.result"] = {"error": INTERRUPTED_ERROR}
             self._runs.update_one({"run_id": run["run_id"]}, {"$set": updates})
         return len(interrupted)

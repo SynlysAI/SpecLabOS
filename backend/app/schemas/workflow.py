@@ -111,6 +111,8 @@ class WorkflowRunDetailResponse(BaseModel):
     anchor_profile: str = ""
     smartaccess_node_id: str = ""
     target_device_id: str = ""
+    # 运行失败时的原因，如"服务重启，运行被中断"；没有失败原因时为空
+    error: str = ""
     events: list[dict] = Field(default_factory=list)
     steps: list[WorkflowRunStepItem] = Field(default_factory=list)
     # SmartAccess 运行的数据结果：已绑定文件与时间窗建议关联文件

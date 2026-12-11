@@ -110,7 +110,10 @@ def test_mark_interrupted_runs_failed_only_touches_running_runs(fake_database) -
     assert count == 1
     failed = repository.get_run(running_id)
     assert failed["status"] == "failed"
+    assert failed["summary"]["error"] == "服务重启，运行被中断"
     assert failed["summary"]["reason"] == "interrupted_by_restart"
     assert failed["step_runs"][0]["status"] == "failed"
+    # 被中断的步骤要带上原因，运行详情里才看得出这次失败是服务重启造成的
+    assert failed["step_runs"][0]["result"] == {"error": "服务重启，运行被中断"}
     assert repository.get_run(queued_id)["status"] == "queued"
     assert repository.mark_interrupted_runs_failed() == 0

@@ -198,9 +198,28 @@ def test_run_detail_route_returns_events_and_data(
     assert body["source"] == "speclabos"
     assert body["template_id"] == "tpl_demo"
     assert body["device_key"] == "nmr_2278"
+    assert body["error"] == ""
     assert [event["event_type"] for event in body["events"]] == ["step_started"]
     assert [item["filename"] for item in body["data_suggestions"]] == ["suggest.csv"]
     assert body["data_files"] == []
+
+
+def test_run_detail_route_exposes_interrupted_reason(fake_database, monkeypatch) -> None:
+    """被服务重启中断的运行，详情里写明失败原因，步骤上也带原因。"""
+    repository = WorkflowRepository(fake_database)
+    run_id = _create_run(repository)
+    repository.mark_step_running(run_id=run_id, step_index=0, current_step_index=1)
+    repository.mark_interrupted_runs_failed()
+    monkeypatch.setattr(workflows, "get_workflow_run_service", lambda: _build_service(fake_database))
+    monkeypatch.setattr(workflows, "get_workflow_repository", lambda: repository)
+    client = TestClient(app)
+
+    body = client.get(f"/api/workflow-runs/{run_id}").json()
+
+    assert body["status"] == "failed"
+    assert body["error"] == "服务重启，运行被中断"
+    assert body["steps"][0]["status"] == "failed"
+    assert body["steps"][0]["result"] == {"error": "服务重启，运行被中断"}
 
 
 def test_data_binding_routes_work_for_api_runs(fake_database, monkeypatch) -> None:

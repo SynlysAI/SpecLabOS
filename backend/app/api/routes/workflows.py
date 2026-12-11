@@ -46,6 +46,21 @@ def _get_permission_service() -> DevicePermissionService:
     return get_device_permission_service()
 
 
+def _failure_reason(run: dict) -> str:
+    """取运行记录里的失败原因。
+
+    Args:
+        run: workflow_runs 里的运行记录。
+
+    Returns:
+        运行级摘要里的 error 文本；没有记录失败原因时为空字符串。
+    """
+    summary = run.get("summary")
+    if not isinstance(summary, dict):
+        return ""
+    return str(summary.get("error") or "")
+
+
 @router.get("", response_model=WorkflowListResponse)
 def list_workflows() -> WorkflowListResponse:
     """返回工作流列表数据。"""
@@ -134,7 +149,16 @@ def list_workflow_runs(
     status: str | None = Query(default=None),
     source: str | None = Query(default=None),
 ) -> WorkflowRunListResponse:
-    """返回工作流运行列表数据。"""
+    """返回工作流运行列表数据，API 运行与 SmartAccess 运行合在一个列表里。
+
+    Args:
+        keyword: 模糊匹配任务编号与工作流名称。
+        status: 按状态过滤。
+        source: 按接入方式过滤，speclabos 或 smartaccess。
+
+    Returns:
+        按启动时间倒序的运行列表。
+    """
     speclabos_items = []
     if source in (None, "", "speclabos"):
         repository = get_workflow_repository()
@@ -185,12 +209,21 @@ def list_workflow_runs(
         ]
     if status:
         filtered_items = [item for item in filtered_items if item["status"] == status]
+    # 两种来源各自有序，合并后再按启动时间统一倒序，最新的任务排在最前
+    filtered_items.sort(key=lambda item: str(item.get("started_at") or ""), reverse=True)
     return WorkflowRunListResponse(items=filtered_items)
 
 
 @workflow_runs_router.get("/{run_id}", response_model=WorkflowRunDetailResponse)
 def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
-    """返回单次工作流运行详情。"""
+    """返回单次工作流运行详情，两种来源共用。
+
+    Args:
+        run_id: 运行编号；sa_run_ 开头的是 SmartAccess 运行。
+
+    Returns:
+        运行详情；API 运行附带事件摘要与数据结果，失败时带失败原因。
+    """
     if run_id.startswith("sa_run_"):
         return WorkflowRunDetailResponse.model_validate(
             get_smartaccess_service().get_run(run_id)
@@ -231,6 +264,7 @@ def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
         ),
         template_id=item.get("template_id") or "",
         template_version=item.get("template_version") or "",
+        error=_failure_reason(item),
         steps=[
             {
                 "name": step["display_name"],

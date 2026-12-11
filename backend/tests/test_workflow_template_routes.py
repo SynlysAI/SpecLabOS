@@ -1,6 +1,7 @@
 """工作流模板、画布与下发接口测试。"""
 
 import copy
+from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
@@ -307,6 +308,65 @@ def test_create_run_lists_run_with_template_fields(
     assert item["template_id"] == "tpl_demo"
     assert item["template_version"] == "1.0.0"
     assert item["device_key"] == "dev-1"
+
+
+def test_run_list_interleaves_sources_by_start_time(
+    fake_database,
+    monkeypatch,
+    fake_smartaccess_service,
+) -> None:
+    """统一任务列表按启动时间倒序，两种接入方式的任务穿插排列。"""
+    _install(fake_database, monkeypatch)
+    client = TestClient(app)
+    assert _save(client).status_code == 200
+    api_old = client.post(
+        "/api/workflow-runs",
+        json={"template_id": "tpl_demo", "template_version": "1.0.0"},
+    ).json()["run_id"]
+    api_new = client.post(
+        "/api/workflow-runs",
+        json={"template_id": "tpl_demo", "template_version": "1.0.0"},
+    ).json()["run_id"]
+    assert (
+        client.post(
+            "/api/smartaccess/templates/publish",
+            json={
+                "template_id": "tpl_sa",
+                "template_version": "1.0.0",
+                "source_device_id": "pc-1",
+                "name": "站端流程",
+                "workflow": {"metadata": {"workflow_id": "tpl_sa"}, "steps": []},
+            },
+        ).status_code
+        == 200
+    )
+    smartaccess = client.post(
+        "/api/smartaccess/runs",
+        json={
+            "template_id": "tpl_sa",
+            "template_version": "1.0.0",
+            "smartaccess_node_id": "pc-1",
+            "target_device_id": "pc-1",
+            "requested_by": "admin",
+        },
+    ).json()["run_id"]
+    # 启动时间：较早的 API 任务、SmartAccess 任务、最新的 API 任务
+    fake_database["workflow_runs"].update_one(
+        {"run_id": api_old},
+        {"$set": {"started_at": datetime(2026, 12, 11, 2, 0, tzinfo=timezone.utc)}},
+    )
+    fake_database["workflow_runs"].update_one(
+        {"run_id": api_new},
+        {"$set": {"started_at": datetime(2026, 12, 11, 4, 0, tzinfo=timezone.utc)}},
+    )
+    fake_database["smartaccess_runs"].update_one(
+        {"run_id": smartaccess},
+        {"$set": {"started_at": datetime(2026, 12, 11, 3, 0, tzinfo=timezone.utc)}},
+    )
+
+    listed = [item["run_id"] for item in client.get("/api/workflow-runs").json()["items"]]
+
+    assert listed == [api_new, smartaccess, api_old]
 
 
 def test_create_run_rejects_unknown_template(fake_database, monkeypatch) -> None:
