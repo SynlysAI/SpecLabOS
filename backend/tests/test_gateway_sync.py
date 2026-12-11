@@ -1,7 +1,7 @@
 """设备网关发现同步测试。"""
 
 import time
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +14,7 @@ from app.adapters.standard_capabilities import standard_capability_keys
 from app.core.config import DeviceItemSettings, get_settings
 from app.devices import load_builtin_devices
 from app.devices.registry import (
+    get_capability,
     get_device,
     list_capabilities_by_category,
     register_capability,
@@ -22,6 +23,7 @@ from app.devices.registry import (
 )
 from app.domain.capability import DeviceCapability
 from app.runners.gateway_sync_runner import GatewaySyncRunner
+from app.services import device_catalog_service
 from app.services import gateway_sync_service as sync_module
 from app.services.device_service import DeviceService
 from app.services.gateway_sync_service import GatewaySyncService, GatewayUnreachable
@@ -325,26 +327,54 @@ def test_runner_syncs_at_start_and_stops() -> None:
 
 
 def test_concurrent_syncs_are_serialized(harness) -> None:
-    """两个线程同时对同一个同步服务调用 sync，互斥执行，都正常完成。"""
-    harness.fake.items = [_entry("gw-demo-01")]
+    """两个线程同时对同一个同步服务调用 sync，互斥执行，最大并发在途数为 1。"""
+    counter_lock = Lock()
+    state = {"in_flight": 0, "max_in_flight": 0, "calls": 0}
+
+    def slow_fetcher(settings):
+        """记录在途并发数，短暂停顿以暴露未串行化的并发重叠。
+
+        Args:
+            settings: 网关配置。
+
+        Returns:
+            含一台设备的清单。
+        """
+        with counter_lock:
+            state["in_flight"] += 1
+            state["calls"] += 1
+            state["max_in_flight"] = max(state["max_in_flight"], state["in_flight"])
+        try:
+            time.sleep(0.05)
+            return [_entry("gw-demo-01")]
+        finally:
+            with counter_lock:
+                state["in_flight"] -= 1
+
+    service = GatewaySyncService(fetcher=slow_fetcher)
     errors: list[Exception] = []
 
     def worker() -> None:
         """在子线程里跑一次同步，异常记下来。"""
         try:
-            harness.service.sync()
+            service.sync()
         except Exception as exc:  # noqa: BLE001 - 测试要收集任意异常
             errors.append(exc)
 
-    threads = [Thread(target=worker) for _ in range(2)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+    try:
+        threads = [Thread(target=worker) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
 
-    assert errors == []
-    assert get_device("gw-demo-01") is not None
-    assert harness.fake.calls == 2
+        assert errors == []
+        assert state["calls"] == 2
+        assert state["max_in_flight"] == 1
+        assert get_device("gw-demo-01") is not None
+    finally:
+        service._fetcher = lambda _settings: []
+        service.sync()
 
 
 def test_sync_keeps_local_device_item_overrides(harness) -> None:
@@ -393,4 +423,116 @@ def test_capability_listing_survives_concurrent_registration() -> None:
     finally:
         stop.set()
         worker.join()
-    unregister_capability(probe_key)
+        unregister_capability(probe_key)
+
+
+def test_sync_invalidates_device_info_cache_on_register_and_unregister(harness) -> None:
+    """网关同步注册与注销设备时，能力目录里的设备信息缓存与兜底缓存均失效。"""
+    device_id = "gw-demo-cache"
+    device_catalog_service._INFO_CACHE[device_id] = (time.monotonic() + 300, {"cached": 1})
+    device_catalog_service._LAST_GOOD_INFO[device_id] = {"cached": 1}
+    try:
+        harness.fake.items = [_entry(device_id)]
+        harness.service.sync()
+
+        assert device_id not in device_catalog_service._INFO_CACHE
+        assert device_id not in device_catalog_service._LAST_GOOD_INFO
+
+        device_catalog_service._INFO_CACHE[device_id] = (time.monotonic() + 300, {"cached": 2})
+        device_catalog_service._LAST_GOOD_INFO[device_id] = {"cached": 2}
+        harness.fake.items = []
+        harness.service.sync()
+
+        assert device_id not in device_catalog_service._INFO_CACHE
+        assert device_id not in device_catalog_service._LAST_GOOD_INFO
+    finally:
+        device_catalog_service._INFO_CACHE.pop(device_id, None)
+        device_catalog_service._LAST_GOOD_INFO.pop(device_id, None)
+
+
+def test_removing_all_devices_of_vendor_cleans_up_capabilities(harness) -> None:
+    """同厂商两台设备全部注销后，该厂商的所有能力键均被清理。"""
+    harness.fake.items = [_entry("gw-demo-01"), _entry("gw-demo-02")]
+    harness.service.sync()
+
+    harness.fake.items = []
+    harness.service.sync()
+
+    for key in standard_capability_keys(VENDOR):
+        assert get_capability(key) is None
+
+
+def test_unregister_preserves_local_overrides_and_removes_plain_entries(harness) -> None:
+    """注销时保留本地配置的图片与启用开关但清空连接信息；无本地配置的条目被删除。"""
+    get_settings().devices.items["gw-local-01"] = DeviceItemSettings(
+        enabled=False, image="local.png", endpoints={"old": "x"}
+    )
+    try:
+        harness.fake.items = [_entry("gw-local-01"), _entry("gw-plain-01")]
+        harness.service.sync()
+
+        harness.fake.items = []
+        harness.service.sync()
+
+        preserved = get_settings().devices.items.get("gw-local-01")
+        assert preserved is not None
+        assert preserved.enabled is False
+        assert preserved.image == "local.png"
+        assert preserved.endpoints == {}
+        assert preserved.status_timeout_seconds is None
+        assert "gw-plain-01" not in get_settings().devices.items
+    finally:
+        get_settings().devices.items.pop("gw-local-01", None)
+        get_settings().devices.items.pop("gw-plain-01", None)
+
+
+def test_vendor_change_reclaims_old_vendor_capabilities(harness) -> None:
+    """同一台设备的厂商变更后，设备动作切换到新厂商且旧厂商无人使用的能力键被回收。"""
+    harness.fake.items = [_entry("gw-demo-01", vendor="gwdemo")]
+    harness.service.sync()
+    assert get_capability("gwdemo.task_create") is not None
+
+    harness.fake.items = [_entry("gw-demo-01", vendor="gwdemo2")]
+    harness.service.sync()
+
+    actions = DeviceService().list_actions("gw-demo-01")
+    assert [item.capability_key for item in actions] == standard_capability_keys("gwdemo2")
+    assert get_capability("gwdemo.task_create") is None
+
+
+def test_sync_is_skipped_when_gateway_url_is_whitespace(monkeypatch) -> None:
+    """gateway.url 为纯空白时视作未配置，返回 skipped 且不调用 fetcher。"""
+    monkeypatch.setattr(get_settings().gateway, "url", "   \t  ")
+    fake = FakeGateway([_entry("gw-demo-01")])
+
+    result = GatewaySyncService(fetcher=fake).sync()
+
+    assert "skipped" in result
+    assert fake.calls == 0
+    assert get_device("gw-demo-01") is None
+
+
+def test_startup_hook_skips_gateway_sync_runner_when_url_blank(monkeypatch) -> None:
+    """应用启动钩子在 gateway.url 为空或纯空白时不启动同步线程，非空时才启动。"""
+    import app.api.app_factory as app_factory
+    from main import app
+
+    started = {"count": 0}
+
+    class SpyRunner:
+        """记录 start 调用次数的假同步线程。"""
+
+        def start(self) -> None:
+            """记录一次启动调用。"""
+            started["count"] += 1
+
+    monkeypatch.setattr(app_factory, "get_gateway_sync_runner", lambda: SpyRunner())
+    hook = next(fn for fn in app.router.on_startup if fn.__name__ == "_start_gateway_sync")
+
+    monkeypatch.setattr(get_settings().gateway, "url", "   ")
+    hook()
+    assert started["count"] == 0
+
+    monkeypatch.setattr(get_settings().gateway, "url", GATEWAY)
+    hook()
+    assert started["count"] == 1

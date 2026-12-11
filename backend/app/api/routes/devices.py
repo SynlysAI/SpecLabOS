@@ -7,7 +7,11 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
-from app.adapters.standard_api_adapter import TASK_SUCCESS_STATE, wait_for_task
+from app.adapters.standard_api_adapter import (
+    StandardTaskTimeoutError,
+    TASK_SUCCESS_STATE,
+    wait_for_task,
+)
 from app.adapters.standard_api_client import StandardApiError
 from app.adapters.standard_api_config import STANDARD_ADAPTER_TYPE, build_standard_client
 from app.api.external_auth import caller_user
@@ -209,7 +213,6 @@ def list_device_actions(device_key: str) -> DeviceActionListResponse:
 
 
 TASK_RUN_POLL_INTERVAL_SECONDS = 1.0
-TASK_RUN_TIMEOUT_MESSAGE_PREFIX = "等待设备任务完成超时"
 
 
 @router.post("/{device_key}/tasks/run")
@@ -269,7 +272,7 @@ def run_device_task(
             stop_on_timeout=True,
         )
     except StandardApiError as exc:
-        timed_out = exc.message.startswith(TASK_RUN_TIMEOUT_MESSAGE_PREFIX)
+        timed_out = isinstance(exc, StandardTaskTimeoutError)
         raise HTTPException(
             status_code=504 if timed_out else 502, detail=exc.message
         ) from exc

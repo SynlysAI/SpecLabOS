@@ -241,3 +241,16 @@ def test_standard_device_in_legacy_category_lists_only_standard_actions(tmp_path
         assert keys == _standard_action_keys()
     finally:
         _cleanup()
+
+
+def test_build_client_strips_token_whitespace(tmp_path, monkeypatch) -> None:
+    """从环境变量读取令牌时去掉首尾空白，避免拼接鉴权头后 401。"""
+    monkeypatch.setenv("DEMO_DEVICE_TOKEN", "  secret-token \n")
+    try:
+        _load(tmp_path)
+
+        client = build_standard_client(DEVICE_ID)
+
+        assert client.config.token == "secret-token"
+    finally:
+        _cleanup()

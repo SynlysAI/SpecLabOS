@@ -57,13 +57,18 @@ from app.services.workflow_run_service import WorkflowRunService
 
 
 _REGISTRY_LOAD_LOCK = threading.Lock()
+_REGISTRY_LOADED = False
 
 
 @lru_cache(maxsize=1)
 def ensure_device_registry_loaded() -> bool:
     """加载并缓存内置设备注册信息。"""
+    global _REGISTRY_LOADED
     with _REGISTRY_LOAD_LOCK:
+        if _REGISTRY_LOADED:
+            return True
         load_builtin_devices()
+        _REGISTRY_LOADED = True
     return True
 
 

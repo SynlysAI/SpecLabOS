@@ -130,8 +130,9 @@ def create_app(
 
     @application.on_event("startup")
     def _start_gateway_sync() -> None:
-        """启动设备网关同步线程；线程启动后会立刻同步一次。"""
-        get_gateway_sync_runner().start()
+        """配置了设备网关地址时启动同步线程；线程启动后会立刻同步一次。"""
+        if get_settings().gateway.url.strip():
+            get_gateway_sync_runner().start()
 
     @application.on_event("shutdown")
     def _stop_gateway_sync() -> None:

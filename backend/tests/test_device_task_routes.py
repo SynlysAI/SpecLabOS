@@ -252,3 +252,19 @@ def test_run_task_returns_empty_result_when_not_ready(fake_client, standard_devi
         "result": {},
     }
     assert fake_client.results_calls == 0
+
+
+def test_run_task_rejects_blank_task_type_and_too_small_timeout(
+    fake_client, standard_device
+) -> None:
+    """task_type 为纯空白或 timeout_seconds 小于 1 时返回 422。"""
+    client = TestClient(app)
+
+    blank_type = client.post(TASK_URL, json={"task_type": "   "})
+    small_timeout = client.post(
+        TASK_URL, json={"task_type": "camera_focus", "timeout_seconds": 0.5}
+    )
+
+    assert blank_type.status_code == 422
+    assert small_timeout.status_code == 422
+    assert fake_client.created == []

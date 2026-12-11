@@ -22,6 +22,10 @@ _sleep = time.sleep
 _clock = time.monotonic
 
 
+class StandardTaskTimeoutError(StandardApiError):
+    """等待设备任务完成超时。"""
+
+
 def wait_for_task(
     client: StandardApiClient,
     task_id: str,
@@ -43,7 +47,8 @@ def wait_for_task(
         进入终态的任务对象。
 
     Raises:
-        StandardApiError: 等待超时，或设备调用失败。
+        StandardTaskTimeoutError: 等待设备任务完成超时。
+        StandardApiError: 设备调用失败。
     """
     deadline = _clock() + max(float(timeout_seconds), 1.0)
     while True:
@@ -56,7 +61,7 @@ def wait_for_task(
                     client.task_action("stop", task_id)
                 except StandardApiError:
                     pass
-            raise StandardApiError(
+            raise StandardTaskTimeoutError(
                 f"等待设备任务完成超时（{int(timeout_seconds)} 秒）：{task_id}"
             )
         _sleep(max(float(poll_interval_seconds), 1.0))
@@ -235,6 +240,6 @@ class StandardApiAdapter(ExecutionAdapter):
         if final.get("result_ready"):
             try:
                 result["result"] = client.get_task_results(task_id)
-            except StandardApiError:
-                pass
+            except StandardApiError as exc:
+                result["result_error"] = exc.message
         return result

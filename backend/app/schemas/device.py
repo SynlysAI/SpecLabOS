@@ -1,6 +1,6 @@
 """设备相关 Schema。"""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class DeviceStatusSnapshot(BaseModel):
@@ -65,4 +65,23 @@ class DeviceTaskRunRequest(BaseModel):
 
     task_type: str = Field(min_length=1)
     params: dict = Field(default_factory=dict)
-    timeout_seconds: float = Field(default=60, gt=0, le=600)
+    timeout_seconds: float = Field(default=60, ge=1, le=600)
+
+    @field_validator("task_type")
+    @classmethod
+    def _validate_task_type(cls, value: str) -> str:
+        """去除首尾空白并校验任务类型不能为空。
+
+        Args:
+            value: 请求传入的任务类型。
+
+        Returns:
+            去掉首尾空白后的任务类型。
+
+        Raises:
+            ValueError: 去掉空白后为空。
+        """
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("任务类型不能为空")
+        return stripped

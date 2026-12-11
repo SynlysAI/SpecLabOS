@@ -137,6 +137,17 @@ def build_device_catalog(
     return catalog
 
 
+def invalidate_device_info_cache(device_id: str) -> None:
+    """使单台标准设备的设备信息缓存失效。
+
+    Args:
+        device_id: 设备标识。
+    """
+    with _INFO_LOCK:
+        _INFO_CACHE.pop(device_id, None)
+        _LAST_GOOD_INFO.pop(device_id, None)
+
+
 def clear_device_info_cache() -> None:
     """清空标准设备信息的缓存，测试用。"""
     with _INFO_LOCK:

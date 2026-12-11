@@ -124,7 +124,7 @@ def build_standard_client(
     token = ""
     token_env = str(endpoints.get("auth_token_env") or "").strip()
     if token_env:
-        token = os.environ.get(token_env, "")
+        token = os.environ.get(token_env, "").strip()
     config = StandardApiConfig(
         base_url=base_url,
         token=token,

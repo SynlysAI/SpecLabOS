@@ -17,6 +17,7 @@ from app.devices.registry import (
     unregister_capability,
     unregister_device,
 )
+from app.services.device_catalog_service import invalidate_device_info_cache
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +93,7 @@ class GatewaySyncService:
         from app.runtime import ensure_device_registry_loaded
 
         settings = get_settings()
-        if not settings.gateway.url:
+        if not settings.gateway.url.strip():
             return {"skipped": "未配置设备网关"}
         with self._lock:
             ensure_device_registry_loaded()
@@ -110,6 +111,24 @@ class GatewaySyncService:
             设备标识集合。
         """
         return set(self._snapshot)
+
+    @staticmethod
+    def _cleanup_unused_capabilities(vendor: str) -> None:
+        """回收已没有任何设备使用的厂商标准能力键。
+
+        Args:
+            vendor: 厂商标识。
+        """
+        vendor = vendor.strip()
+        if not vendor:
+            return
+        keys = set(standard_capability_keys(vendor))
+        in_use = any(
+            keys.intersection(device.capabilities) for device in list_devices()
+        )
+        if not in_use:
+            for key in keys:
+                unregister_capability(key)
 
     def _apply(
         self, settings: GatewaySettings, items: list[dict]
@@ -142,12 +161,18 @@ class GatewaySyncService:
         synced: list[str] = []
         removed: list[str] = []
         for device_id, item in desired.items():
-            if item != self._snapshot.get(device_id):
+            previous = self._snapshot.get(device_id)
+            if item != previous:
                 self._register(settings, item)
                 synced.append(device_id)
+                if previous is not None:
+                    old_vendor = str(previous.get("vendor") or "").strip()
+                    new_vendor = str(item["vendor"]).strip()
+                    if old_vendor and old_vendor != new_vendor:
+                        self._cleanup_unused_capabilities(old_vendor)
         for device_id, previous in self._snapshot.items():
             if device_id not in desired:
-                self._unregister(device_id, str(previous.get("vendor") or ""))
+                self._unregister(device_id, str(previous.get("vendor") or "").strip())
                 removed.append(device_id)
         self._snapshot = desired
         return {"synced": synced, "removed": removed}
@@ -192,10 +217,12 @@ class GatewaySyncService:
             display_order=_to_int(item.get("display_order")),
             sim_mode=bool(item.get("sim")),
         )
+        invalidate_device_info_cache(device_id)
 
     def _unregister(self, device_id: str, vendor: str) -> None:
         """注销一台由网关注册的设备。
 
+        保留运维本地配置的图片与启用开关，只清除网关写入的连接信息；
         能力键按厂商共用，别的设备还在用时不注销。
 
         Args:
@@ -204,14 +231,13 @@ class GatewaySyncService:
         """
         unregister_device(device_id)
         unregister_standard_device(device_id)
-        get_settings().devices.items.pop(device_id, None)
-        keys = set(standard_capability_keys(vendor))
-        in_use = any(
-            keys.intersection(device.capabilities) for device in list_devices()
-        )
-        if not in_use:
-            for key in keys:
-                unregister_capability(key)
+        invalidate_device_info_cache(device_id)
+        item = get_settings().devices.items.pop(device_id, None)
+        if item is not None and (item.image or item.enabled is not None):
+            get_settings().devices.items[device_id] = item.model_copy(
+                update={"endpoints": {}, "status_timeout_seconds": None}
+            )
+        self._cleanup_unused_capabilities(vendor)
 
 
 def _to_int(value: Any) -> int | None:

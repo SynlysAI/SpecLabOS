@@ -5,7 +5,11 @@ import asyncio
 import pytest
 
 from app.adapters import standard_api_adapter
-from app.adapters.standard_api_adapter import StandardApiAdapter, wait_for_task
+from app.adapters.standard_api_adapter import (
+    StandardApiAdapter,
+    StandardTaskTimeoutError,
+    wait_for_task,
+)
 from app.adapters.standard_api_client import StandardApiError
 from app.domain.adapter import ExecutionParams
 
@@ -31,6 +35,7 @@ class FakeClient:
         }
         self.status: dict = {"device_id": "std-1", "status": "IDLE"}
         self.create_error: StandardApiError | None = None
+        self.results_error: StandardApiError | None = None
 
     def create_task(self, payload: dict) -> dict:
         """记录下发的任务并返回设备侧任务对象。"""
@@ -52,8 +57,10 @@ class FakeClient:
         return dict(self.tasks[task_id])
 
     def get_task_results(self, task_id: str) -> dict:
-        """返回任务结果。"""
+        """返回任务结果；预设了错误时抛出。"""
         self.calls.append(("get_task_results", task_id))
+        if self.results_error is not None:
+            raise self.results_error
         return dict(self.results)
 
     def get_task_files(self, task_id: str) -> dict:
@@ -194,7 +201,7 @@ def test_wait_timeout_stops_device_task(monkeypatch) -> None:
     _freeze_clock(monkeypatch)
     client = FakeClient({"T-1": {"task_id": "T-1", "status": "RUNNING"}})
 
-    with pytest.raises(StandardApiError) as exc_info:
+    with pytest.raises(StandardTaskTimeoutError) as exc_info:
         wait_for_task(
             client,
             "T-1",
@@ -212,7 +219,7 @@ def test_wait_timeout_keeps_task_when_stop_disabled(monkeypatch) -> None:
     _freeze_clock(monkeypatch)
     client = FakeClient({"T-1": {"task_id": "T-1", "status": "RUNNING"}})
 
-    with pytest.raises(StandardApiError):
+    with pytest.raises(StandardTaskTimeoutError):
         wait_for_task(
             client,
             "T-1",
@@ -280,3 +287,19 @@ def test_supports_capability_recognizes_standard_actions() -> None:
 
     assert adapter.supports_capability("std.task_create") is True
     assert adapter.supports_capability("nmr.start_task") is False
+
+
+def test_create_task_records_result_error_when_fetching_results_fails() -> None:
+    """任务成功但取结果失败时步骤仍成功，且结果里写明 result_error。"""
+    client = FakeClient(
+        {"T-1": {"task_id": "T-1", "status": "COMPLETED", "progress": 100, "result_ready": True}}
+    )
+    client.results_error = StandardApiError("结果服务响应超时")
+
+    result = _execute(client, {"task_type": "acquire"})
+
+    assert result.success is True
+    assert result.data["task_id"] == "T-1"
+    assert result.data["status"] == "COMPLETED"
+    assert "result" not in result.data
+    assert result.data["result_error"] == "结果服务响应超时"
