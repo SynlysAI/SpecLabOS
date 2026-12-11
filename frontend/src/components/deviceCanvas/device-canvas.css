@@ -1,0 +1,40 @@
+/* API 设备画布：按参数定义渲染的表单 */
+.dc-required {
+  color: #ff4d4f;
+  margin-right: 2px;
+}
+
+.dc-hint {
+  padding: 4px 0;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.dc-group-title {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.dc-nested {
+  padding: 8px 10px;
+  border: 1px solid #e5e9f2;
+  border-radius: 8px;
+  background: #fafbfd;
+}
+
+.dc-ref-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.dc-ref-input__btn {
+  flex: none;
+}
+
+.dc-canvas-alert {
+  border-radius: 0;
+}

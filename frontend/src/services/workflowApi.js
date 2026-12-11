@@ -89,3 +89,59 @@ export async function createWorkflow(payload) {
   const response = await http.post("/api/workflows", payload);
   return response.data;
 }
+
+/**
+ * 基于工作流模板创建一次运行。
+ *
+ * Args:
+ *     payload: { template_id, template_version, runtime_inputs }。
+ *
+ * Returns:
+ *     { run_id, status }。
+ */
+export async function createWorkflowRun({
+  template_id,
+  template_version,
+  runtime_inputs = {},
+}) {
+  const response = await http.post("/api/workflow-runs", {
+    template_id,
+    template_version,
+    runtime_inputs,
+  });
+  return response.data;
+}
+
+/**
+ * 把数据文件绑定到任务运行。
+ *
+ * Args:
+ *     runId: 运行编号。
+ *     fileId: 数据文件 ID。
+ *
+ * Returns:
+ *     绑定后的文件信息。
+ */
+export async function bindRunDataFile(runId, fileId) {
+  const response = await http.post(`/api/workflow-runs/${runId}/data-bindings`, {
+    file_id: fileId,
+  });
+  return response.data;
+}
+
+/**
+ * 解除数据文件与任务运行的绑定。
+ *
+ * Args:
+ *     runId: 运行编号。
+ *     fileId: 数据文件 ID。
+ *
+ * Returns:
+ *     解绑后的文件信息。
+ */
+export async function unbindRunDataFile(runId, fileId) {
+  const response = await http.delete(
+    `/api/workflow-runs/${runId}/data-bindings/${fileId}`
+  );
+  return response.data;
+}
