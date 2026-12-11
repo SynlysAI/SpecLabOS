@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 分支是 `feature/device-gateway`。`feature/device-canvas-workflow` 已合入 `develop` 时从 `develop` 切出；还没合入时从该分支的当前提交切出，并在开始 Task 7 之前确认它已合入，或把它后续的修复合进来。不要在 `develop` 上直接提交。
+- 分支就是当前所在的 `feature/device-canvas-workflow`（项目负责人 2026-12-11 决定：设备网关与画布编排在同一条分支上做完、一起合入，不另切分支）。不要在 `develop` 上直接提交。开始前用 `git branch --show-current` 确认分支名。
 - 网关的命令一律走 conda 环境：`cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q`。
 - 后端的命令一律走 conda 环境：`cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`。改动前的基线是 306 passed。
 - 前端只做构建检查：`cd E:/github_project/SpecLabOS/frontend && npm run build`。不写前端自动化测试，也不做浏览器走查。
@@ -5458,7 +5458,7 @@ git commit -m "新增标准一致性测试" -m "- 把 SLS-PR-01 第 6 章的 L0 
 
 ### Task 7: 网关配置、设备排序值与共用的标准设备登记函数
 
-**开始之前**：确认 `feature/device-canvas-workflow` 已经合入 `develop`，或者本分支已经包含它的最新提交。
+**开始之前**：用 `git branch --show-current` 确认当前分支是 `feature/device-canvas-workflow`；标准适配器就在这条分支上，不需要等它合入。
 
 **Files:**
 - Modify: `backend/app/core/config.py`（`Settings` 之前加 `GatewaySettings`，`Settings` 里加 `gateway`）
@@ -7540,7 +7540,7 @@ git commit -m "文档：设备网关的使用说明、设备包编写指南与�
 
 ## 收尾
 
-- 版本号不在功能分支上改。合入 `develop` 时把 `frontend/package.json` 的版本升一个次版本号（画布功能合入后是 1.8.0，这次升到 1.9.0），并同步 `frontend/src/layout/AppSidebar.jsx` 里显示的版本文字。
+- 版本号不在功能分支上改。设备网关与画布编排在同一条分支上，一起合入 `develop` 时把 `frontend/package.json` 的版本升一个次版本号（1.7.0 到 1.8.0），并同步 `frontend/src/layout/AppSidebar.jsx` 里显示的版本文字。
 - 升级说明：Raman 的接口地址从后端 `config.yaml` 的 `apis.raman` 挪到网关的 `config/gateway.yaml`。后端配置里旧的 `apis.raman` 段可以留着，不再读取。
 - 提交前确认 `git status` 里没有把 `docs/` 下的 Word 临时文件、根目录的 `test.py` 与 `uv.lock`、网关的 `config/gateway.yaml` 与 `data/` 带进提交。
 - 完整流程与真机验收由项目负责人按设计文档第 14 节进行；开发侧不做浏览器走查。

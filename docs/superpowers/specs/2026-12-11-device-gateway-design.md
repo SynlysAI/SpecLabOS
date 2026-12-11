@@ -1,7 +1,7 @@
 # 设备网关（API 设备接入服务）：设计
 
 > 日期：2026-12-11
-> 分支：`feature/device-gateway`，待 `feature/device-canvas-workflow` 合入 `develop` 后从 `develop` 切出
+> 分支：`feature/device-canvas-workflow`（与画布编排同一条分支，一起合入 `develop`；项目负责人 2026-12-11 决定）
 > 关联文档：`2026-12-11-api-device-canvas-workflow-design.md`、SLS-PR-01（SmartLabStandards 仓库的 `protocols/device-access-api-standard.md`）
 
 ## 1. 目标
@@ -375,7 +375,7 @@ gateway:
 4. Raman 切换：平台清理专属代码，前端对焦按钮改接口，端到端测试。
 5. 文档：网关 README、根 README 的设备网关一节。
 
-分支：`feature/device-gateway`。标准适配器和按配置接入标准设备的代码在 `feature/device-canvas-workflow` 上，**要等它合入 `develop` 之后再切出新分支**。功能分支上不改版本号；合入 `develop` 时按语义化版本升次版本号，并同步侧边栏的版本文字。
+分支：就在 `feature/device-canvas-workflow` 上继续提交，与画布编排一起合入 `develop`（项目负责人 2026-12-11 决定，不另切分支）。功能分支上不改版本号；合入 `develop` 时按语义化版本升次版本号，并同步侧边栏的版本文字。
 
 ## 13. 不在本次范围
 
