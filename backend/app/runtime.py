@@ -1,5 +1,6 @@
 """应用运行时共享对象。"""
 
+import threading
 from functools import lru_cache
 
 import pika
@@ -55,10 +56,14 @@ from app.services.workflow_canvas_service import WorkflowCanvasService
 from app.services.workflow_run_service import WorkflowRunService
 
 
+_REGISTRY_LOAD_LOCK = threading.Lock()
+
+
 @lru_cache(maxsize=1)
 def ensure_device_registry_loaded() -> bool:
     """加载并缓存内置设备注册信息。"""
-    load_builtin_devices()
+    with _REGISTRY_LOAD_LOCK:
+        load_builtin_devices()
     return True
 
 

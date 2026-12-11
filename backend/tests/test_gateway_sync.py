@@ -1,6 +1,7 @@
 """设备网关发现同步测试。"""
 
 import time
+from threading import Event, Thread
 from types import SimpleNamespace
 
 import pytest
@@ -10,9 +11,16 @@ from app.adapters.standard_api_config import (
     get_standard_device_spec,
 )
 from app.adapters.standard_capabilities import standard_capability_keys
-from app.core.config import get_settings
+from app.core.config import DeviceItemSettings, get_settings
 from app.devices import load_builtin_devices
-from app.devices.registry import get_device, register_device
+from app.devices.registry import (
+    get_device,
+    list_capabilities_by_category,
+    register_capability,
+    register_device,
+    unregister_capability,
+)
+from app.domain.capability import DeviceCapability
 from app.runners.gateway_sync_runner import GatewaySyncRunner
 from app.services import gateway_sync_service as sync_module
 from app.services.device_service import DeviceService
@@ -244,7 +252,7 @@ def test_gateway_device_overrides_builtin_device_with_same_id(harness, caplog) -
 
 
 def test_fetch_sends_token_and_reads_envelope(monkeypatch) -> None:
-    """拉清单时带上 Bearer 令牌，从包络的 data.items 里取清单，丢掉不是对象的条目。"""
+    """拉清单时带上 Bearer 令牌，从包络的 data.items 里原样取回清单。"""
     calls = []
 
     def fake_get(url, **kwargs):
@@ -260,7 +268,7 @@ def test_fetch_sends_token_and_reads_envelope(monkeypatch) -> None:
 
     items = sync_module.fetch_gateway_devices(get_settings().gateway)
 
-    assert items == [_entry("gw-demo-01")]
+    assert items == [_entry("gw-demo-01"), "junk"]
     url, kwargs = calls[0]
     assert url == "http://127.0.0.1:8030/api/v1/devices"
     assert kwargs["headers"] == {"Authorization": "Bearer secret-token"}
@@ -305,7 +313,7 @@ def test_runner_syncs_at_start_and_stops() -> None:
     try:
         runner.start()
         deadline = time.monotonic() + 5
-        while fake.calls == 0 and time.monotonic() < deadline:
+        while get_device("gw-runner-01") is None and time.monotonic() < deadline:
             time.sleep(0.02)
         assert fake.calls >= 1
         assert get_device("gw-runner-01") is not None
@@ -314,3 +322,75 @@ def test_runner_syncs_at_start_and_stops() -> None:
         fake.items = []
         service.sync()
         get_settings().gateway.url = saved_url
+
+
+def test_concurrent_syncs_are_serialized(harness) -> None:
+    """两个线程同时对同一个同步服务调用 sync，互斥执行，都正常完成。"""
+    harness.fake.items = [_entry("gw-demo-01")]
+    errors: list[Exception] = []
+
+    def worker() -> None:
+        """在子线程里跑一次同步，异常记下来。"""
+        try:
+            harness.service.sync()
+        except Exception as exc:  # noqa: BLE001 - 测试要收集任意异常
+            errors.append(exc)
+
+    threads = [Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert get_device("gw-demo-01") is not None
+    assert harness.fake.calls == 2
+
+
+def test_sync_keeps_local_device_item_overrides(harness) -> None:
+    """同步只更新连接信息，运维在本地给设备配的启用开关与图片保留。"""
+    get_settings().devices.items["gw-demo-01"] = DeviceItemSettings(
+        enabled=False, image="demo.png", endpoints={"old": "x"}
+    )
+    try:
+        harness.fake.items = [_entry("gw-demo-01")]
+
+        harness.service.sync()
+
+        item = get_settings().devices.items["gw-demo-01"]
+        assert item.enabled is False
+        assert item.image == "demo.png"
+        assert item.endpoints == {
+            "base_url": "http://127.0.0.1:8030/d/gw-demo-01",
+            "auth_token_env": "DEVICE_GATEWAY_TOKEN",
+        }
+    finally:
+        get_settings().devices.items.pop("gw-demo-01", None)
+
+
+def test_capability_listing_survives_concurrent_registration() -> None:
+    """一个线程增删能力时，主线程按分类列能力不应因字典遍历崩溃。"""
+    probe_key = f"{VENDOR}.concurrency_probe"
+    stop = Event()
+
+    def churn() -> None:
+        """反复注册与注销一条临时能力。"""
+        probe = DeviceCapability(
+            capability_key=probe_key,
+            device_category=CATEGORY,
+            name="并发探针",
+            description="并发遍历能力表的测试探针",
+        )
+        while not stop.is_set():
+            register_capability(probe)
+            unregister_capability(probe_key)
+
+    worker = Thread(target=churn)
+    worker.start()
+    try:
+        for _ in range(2000):
+            list_capabilities_by_category(CATEGORY)
+    finally:
+        stop.set()
+        worker.join()
+    unregister_capability(probe_key)

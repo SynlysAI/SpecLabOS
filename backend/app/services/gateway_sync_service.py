@@ -2,6 +2,7 @@
 
 import logging
 import os
+import threading
 from typing import Any, Callable
 
 import requests
@@ -60,7 +61,7 @@ def fetch_gateway_devices(settings: GatewaySettings) -> list[dict]:
     items = data.get("items") if isinstance(data, dict) else None
     if not isinstance(items, list):
         raise GatewayUnreachable("设备网关返回的清单格式不正确")
-    return [item for item in items if isinstance(item, dict)]
+    return list(items)
 
 
 class GatewaySyncService:
@@ -75,6 +76,7 @@ class GatewaySyncService:
             fetcher: 拉取清单的函数，入参是网关配置；测试时可替换。
         """
         self._fetcher = fetcher or fetch_gateway_devices
+        self._lock = threading.Lock()
         # 上一次同步到的清单：设备标识 → 条目
         self._snapshot: dict[str, dict[str, Any]] = {}
 
@@ -92,13 +94,14 @@ class GatewaySyncService:
         settings = get_settings()
         if not settings.gateway.url:
             return {"skipped": "未配置设备网关"}
-        ensure_device_registry_loaded()
-        try:
-            items = self._fetcher(settings.gateway)
-        except GatewayUnreachable as exc:
-            logger.warning("设备网关同步失败，保留上一次的设备清单：%s", exc)
-            return {"error": str(exc)}
-        return self._apply(settings.gateway, items)
+        with self._lock:
+            ensure_device_registry_loaded()
+            try:
+                items = self._fetcher(settings.gateway)
+            except GatewayUnreachable as exc:
+                logger.warning("设备网关同步失败，保留上一次的设备清单：%s", exc)
+                return {"error": str(exc)}
+            return self._apply(settings.gateway, items)
 
     def gateway_device_ids(self) -> set[str]:
         """返回当前由网关注册的设备标识。
@@ -159,6 +162,26 @@ class GatewaySyncService:
         device_id = str(item["device_id"]).strip()
         if device_id not in self._snapshot and get_device(device_id) is not None:
             logger.warning("设备 %s 同时存在于内置模块与设备网关，已采用网关的", device_id)
+        base_path = str(item["base_path"]).strip()
+        if not base_path.startswith("/"):
+            base_path = f"/{base_path}"
+        settings_item = DeviceItemSettings(
+            enabled=None,
+            endpoints={
+                "base_url": f"{settings.url.rstrip('/')}{base_path}",
+                "auth_token_env": settings.token_env,
+            },
+            status_timeout_seconds=_to_float(item.get("status_timeout_seconds")),
+        )
+        existing = get_settings().devices.items.get(device_id)
+        if existing is not None:
+            settings_item = existing.model_copy(
+                update={
+                    "endpoints": settings_item.endpoints,
+                    "status_timeout_seconds": settings_item.status_timeout_seconds,
+                }
+            )
+        get_settings().devices.items[device_id] = settings_item
         onboard_standard_device(
             device_id=device_id,
             vendor=str(item["vendor"]).strip(),
@@ -168,17 +191,6 @@ class GatewaySyncService:
             location=str(item.get("location") or ""),
             display_order=_to_int(item.get("display_order")),
             sim_mode=bool(item.get("sim")),
-        )
-        base_path = str(item["base_path"]).strip()
-        if not base_path.startswith("/"):
-            base_path = f"/{base_path}"
-        get_settings().devices.items[device_id] = DeviceItemSettings(
-            enabled=None,
-            endpoints={
-                "base_url": f"{settings.url.rstrip('/')}{base_path}",
-                "auth_token_env": settings.token_env,
-            },
-            status_timeout_seconds=_to_float(item.get("status_timeout_seconds")),
         )
 
     def _unregister(self, device_id: str, vendor: str) -> None:

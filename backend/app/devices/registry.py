@@ -168,7 +168,7 @@ def list_capabilities_by_category(device_category: str) -> list[DeviceCapability
         能力声明列表。
     """
     return [
-        cap for cap in _CAPABILITY_REGISTRY.values()
+        cap for cap in list(_CAPABILITY_REGISTRY.values())
         if cap.device_category == device_category
     ]
 

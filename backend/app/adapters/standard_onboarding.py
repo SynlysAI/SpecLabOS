@@ -44,6 +44,17 @@ def onboard_standard_device(
         display_order: 设备列表里的排序值。
         sim_mode: 是否模拟设备。
     """
+    for capability in standard_capability_definitions(vendor, category):
+        register_capability(capability)
+    register_standard_device(
+        StandardDeviceSpec(
+            device_id=device_id,
+            vendor=vendor,
+            category=category,
+            auth_type=auth_type,
+            timeout_seconds=timeout_seconds,
+        )
+    )
     register_device(
         DeviceResource(
             device_id=device_id,
@@ -55,16 +66,5 @@ def onboard_standard_device(
             adapter_type=STANDARD_ADAPTER_TYPE,
             capabilities=standard_capability_keys(vendor),
             display_order=display_order,
-        )
-    )
-    for capability in standard_capability_definitions(vendor, category):
-        register_capability(capability)
-    register_standard_device(
-        StandardDeviceSpec(
-            device_id=device_id,
-            vendor=vendor,
-            category=category,
-            auth_type=auth_type,
-            timeout_seconds=timeout_seconds,
         )
     )
