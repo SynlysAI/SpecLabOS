@@ -206,8 +206,18 @@ def list_device_actions(device_key: str) -> DeviceActionListResponse:
 
 
 @router.get("/{device_key}/catalog")
-def get_device_catalog(device_key: str) -> dict:
-    """返回设备的画布能力目录：能力、任务类型与目录版本。"""
+def get_device_catalog(
+    device_key: str,
+    user: dict = Depends(get_current_user_required),
+) -> dict:
+    """返回设备的画布能力目录：能力、任务类型与目录版本。
+
+    标准接口设备的目录要连设备读信息，必须登录后才能调用。
+
+    Args:
+        device_key: 设备标识。
+        user: 当前登录用户，由鉴权依赖注入。
+    """
     catalog = build_device_catalog(device_key)
     if catalog is None:
         raise HTTPException(status_code=404, detail="设备不存在")

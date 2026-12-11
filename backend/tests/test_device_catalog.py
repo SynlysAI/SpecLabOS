@@ -1,13 +1,19 @@
 """设备能力目录测试。"""
 
+from types import SimpleNamespace
+
+import mongomock
 import pytest
+import requests
 from fastapi.testclient import TestClient
 
-from app.adapters.standard_api_client import StandardApiError
+import app.repositories.identity_repository as identity_repo
+from app.adapters.standard_api_client import StandardApiClient, StandardApiConfig
 from app.adapters.standard_capabilities import (
     standard_capability_definitions,
     standard_capability_keys,
 )
+from app.core.config import get_settings
 from app.devices import load_builtin_devices
 from app.devices.registry import (
     register_capability,
@@ -16,6 +22,7 @@ from app.devices.registry import (
     unregister_device,
 )
 from app.domain.device import DeviceResource
+from app.services import device_catalog_service
 from app.services.device_catalog_service import (
     build_device_catalog,
     clear_device_info_cache,
@@ -144,34 +151,97 @@ def test_is_stale_template_compares_revisions(standard_device) -> None:
     assert is_stale_template({}, catalog) is False
 
 
+def _info_client(requester) -> StandardApiClient:
+    """构造读设备信息用的客户端，实例超时按默认的 30 秒。"""
+    return StandardApiClient(
+        StandardApiConfig(base_url="http://std.local", timeout_seconds=30.0),
+        requester=requester,
+    )
+
+
+def _info_response(**kwargs) -> SimpleNamespace:
+    """返回包着设备信息的 200 响应。"""
+    return SimpleNamespace(
+        status_code=200,
+        json=lambda: {"code": 0, "message": "ok", "data": INFO},
+    )
+
+
 def test_device_info_is_cached_and_survives_offline(standard_device, monkeypatch) -> None:
     """设备信息按缓存有效期复用；设备离线时沿用上一次成功的结果。"""
     calls = {"count": 0}
 
-    class FakeInfoClient:
-        def get_device_info(self) -> dict:
-            calls["count"] += 1
-            return INFO
+    def info_requester(**kwargs) -> SimpleNamespace:
+        calls["count"] += 1
+        return _info_response()
 
-    def broken_client(device_id: str):
-        raise StandardApiError("设备连接失败")
+    def offline_requester(**kwargs) -> dict:
+        raise requests.exceptions.ConnectionError("设备连接失败")
 
     monkeypatch.setattr(
         "app.adapters.standard_api_config.build_standard_client",
-        lambda device_id: FakeInfoClient(),
+        lambda device_id: _info_client(info_requester),
     )
     first = build_device_catalog(STD_DEVICE_ID)
     second = build_device_catalog(STD_DEVICE_ID)
     assert calls["count"] == 1
     assert first["revision"] == second["revision"]
 
+    # 只让正向缓存过期，保留上一次成功的结果，模拟设备在缓存有效期内掉线
+    device_catalog_service._INFO_CACHE.clear()
     monkeypatch.setattr(
         "app.adapters.standard_api_config.build_standard_client",
-        broken_client,
+        lambda device_id: _info_client(offline_requester),
     )
     offline = build_device_catalog(STD_DEVICE_ID)
     assert offline["info_available"] is True
     assert offline["task_types"] == first["task_types"]
+
+
+def test_device_info_failure_is_cached_with_short_timeout(standard_device, monkeypatch) -> None:
+    """读设备信息用短超时；失败后一段时间内不再重连，按取不到处理。"""
+    calls: list[dict] = []
+
+    def offline_requester(**kwargs) -> dict:
+        calls.append(kwargs)
+        raise requests.exceptions.ConnectionError("设备离线")
+
+    monkeypatch.setattr(
+        "app.adapters.standard_api_config.build_standard_client",
+        lambda device_id: _info_client(offline_requester),
+    )
+
+    first = build_device_catalog(STD_DEVICE_ID)
+    second = build_device_catalog(STD_DEVICE_ID)
+
+    assert len(calls) == 1
+    # 目录会被模板列表、画布、校验、下发反复用到，不能按实例的 30 秒超时去等一台离线设备
+    assert calls[0]["timeout"] <= 5
+    assert first["info_available"] is False
+    assert second["info_available"] is False
+
+    # 失败缓存过期后会再试一次
+    device_catalog_service._INFO_CACHE[STD_DEVICE_ID] = (0.0, None)
+    build_device_catalog(STD_DEVICE_ID)
+    assert len(calls) == 2
+
+
+def test_is_stale_template_ignores_unavailable_info(standard_device) -> None:
+    """设备信息取不到时无从比较版本，不标待复核。"""
+    catalog = build_device_catalog(STD_DEVICE_ID, info_fetcher=lambda device_id: None)
+
+    assert is_stale_template({"catalog_revision": "sha256:old"}, catalog) is False
+
+
+def test_catalog_route_requires_login(monkeypatch) -> None:
+    """目录接口要求登录，匿名请求不能触发对设备的连接。"""
+    monkeypatch.setattr(get_settings().auth, "enabled", True)
+    monkeypatch.setattr(identity_repo, "_USER_CLIENT", mongomock.MongoClient())
+    client = TestClient(app)
+
+    response = client.get("/api/devices/nmr_2278/catalog")
+
+    assert response.status_code == 401
 
 
 def test_catalog_route_returns_catalog() -> None:

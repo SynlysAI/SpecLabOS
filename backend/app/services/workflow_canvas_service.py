@@ -202,7 +202,7 @@ class WorkflowCanvasService:
             "updated_at": now,
         }
         try:
-            return self._decorate(self._templates.insert(record))
+            return self._decorate(self._templates.insert(record), catalog)
         except WorkflowTemplateVersionExists as exc:
             raise HTTPException(
                 status_code=409,
@@ -225,7 +225,10 @@ class WorkflowCanvasService:
         record = self._templates.get(template_id, template_version)
         if record is None:
             return None
-        return self._decorate(record)
+        return self._decorate(
+            record,
+            self._catalog_builder(str(record.get("device_key") or "")),
+        )
 
     def list_templates(
         self,
@@ -234,6 +237,9 @@ class WorkflowCanvasService:
     ) -> list[dict]:
         """查询 API 设备画布保存的模板。
 
+        同一台设备的能力目录一次查询只构建一次：标准设备离线时每次构建都要等设备超时，
+        不能让同一台设备的每个模板各等一次。
+
         Args:
             keyword: 模糊匹配模板 ID、版本与名称。
             device_key: 按目标设备过滤。
@@ -241,10 +247,15 @@ class WorkflowCanvasService:
         Returns:
             带待复核标记的模板记录列表。
         """
-        return [
-            self._decorate(record)
-            for record in self._templates.list(keyword=keyword, device_key=device_key)
-        ]
+        records = self._templates.list(keyword=keyword, device_key=device_key)
+        catalogs: dict[str, dict | None] = {}
+        items: list[dict] = []
+        for record in records:
+            key = str(record.get("device_key") or "")
+            if key not in catalogs:
+                catalogs[key] = self._catalog_builder(key)
+            items.append(self._decorate(record, catalogs[key]))
+        return items
 
     def delete_template(self, template_id: str, template_version: str) -> bool:
         """删除模板版本。
@@ -286,11 +297,12 @@ class WorkflowCanvasService:
                 },
             )
 
-    def _decorate(self, record: dict) -> dict:
+    def _decorate(self, record: dict, catalog: dict | None) -> dict:
         """给模板记录补上运行时输入的键与待复核标记。
 
         Args:
             record: 模板记录。
+            catalog: 模板所属设备的当前能力目录；设备不存在时为 None。
 
         Returns:
             补充后的模板记录。
@@ -298,7 +310,6 @@ class WorkflowCanvasService:
         item = dict(record)
         steps = (item.get("workflow") or {}).get("steps") or []
         item["runtime_input_keys"] = extract_runtime_input_keys(steps)
-        catalog = self._catalog_builder(str(item.get("device_key") or ""))
         item["stale"] = is_stale_template(item, catalog)
         return item
 

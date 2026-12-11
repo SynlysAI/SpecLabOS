@@ -529,6 +529,31 @@ def test_list_and_delete_templates(fake_database) -> None:
     assert service.get_template("tpl_demo", "1.0.0") is None
 
 
+def test_list_templates_builds_catalog_once_per_device(fake_database) -> None:
+    """同一台设备的多个模板，一次列表只构建一次目录。"""
+    calls = {"count": 0}
+
+    def counting_builder(device_key: str):
+        """按设备取固定目录，并记下构建次数。"""
+        calls["count"] += 1
+        return copy.deepcopy(CATALOGS.get(device_key))
+
+    service = WorkflowCanvasService(
+        WorkflowTemplateRepository(fake_database),
+        catalog_builder=counting_builder,
+    )
+    service.save(_payload(_legacy_graph()), author="zhangsan")
+    service.save(_payload(_legacy_graph(), template_id="tpl_nmr", name="NMR 流程"), author="zhangsan")
+    calls["count"] = 0
+
+    listed = service.list_templates()
+
+    assert sorted(item["template_id"] for item in listed) == ["tpl_demo", "tpl_nmr"]
+    assert all(item["stale"] is False for item in listed)
+    # 标准设备离线时每次构建都要等设备超时，列表里同一台设备的模板不能各等一次
+    assert calls["count"] == 1
+
+
 def test_reference_in_typed_task_param_is_accepted() -> None:
     """任务参数里的整串引用在运行时才解析，保存时不按字面字符串判类型。"""
     graph = _graph(
