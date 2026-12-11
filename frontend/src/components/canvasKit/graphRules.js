@@ -182,18 +182,23 @@ export function applyConnection(edges, connection) {
 /**
  * 把一个现成的节点接到链路末尾（结束节点之前）。
  *
+ * 链路不完整时退回接到开始节点，和重构前的行为一致。
+ *
  * Args:
  *     nodes: 画布节点列表。
  *     edges: 画布连线列表。
  *     node: 新节点，含 id、type、position、data。
+ *     isActionType: 判断节点类型是否为动作节点。
  *
  * Returns:
  *     含 nodes 与 edges 的新对象；结束节点必要时右移，始终排在新节点右侧。
  */
-export function insertNodeAtEnd(nodes, edges, node) {
-  const intoEnd = edges.find((edge) => edge.target === "end");
-  const rest = edges.filter((edge) => !intoEnd || edge.id !== intoEnd.id);
-  const lastId = intoEnd ? intoEnd.source : "start";
+export function insertNodeAtEnd(nodes, edges, node, isActionType) {
+  const { order } = chainOrder(nodes, edges, isActionType);
+  const lastId = order.length ? order[order.length - 1].id : "start";
+  const rest = edges.filter(
+    (edge) => !(edge.source === lastId && edge.target === "end")
+  );
   // 结束节点始终排在新节点右侧，避免两者重叠。
   const endX = Math.max(
     nodes.find((item) => item.type === "end")?.position?.x ?? 0,

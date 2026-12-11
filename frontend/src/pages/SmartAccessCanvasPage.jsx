@@ -460,6 +460,10 @@ export default function SmartAccessCanvasPage() {
         isNew={isCreating || isCopy}
         template={detail}
         saving={saving}
+        idExtra="中文、字母、数字、-、_，2 到 64 个字符；站端会把它当作目录名"
+        versionExtra={
+          isCreating || isCopy ? "" : "每次保存生成新版本，云端模板的版本不可覆盖"
+        }
         onCancel={() => setSaveOpen(false)}
         onOk={handleSave}
       />

@@ -38,18 +38,33 @@ export default function DevicePicker({
     }
     let cancelled = false;
     setLoading(true);
-    Promise.allSettled([fetchSmartAccessDevices(), fetchDevices({ includeSmartAccess: false })])
-      .then(([saResult, apiResult]) => {
+    const requests = [];
+    if (showSmartAccess) {
+      requests.push(fetchSmartAccessDevices());
+    }
+    if (showApi) {
+      requests.push(fetchDevices({ includeSmartAccess: false }));
+    }
+    Promise.allSettled(requests)
+      .then((results) => {
         if (cancelled) {
           return;
         }
-        setSmartAccessDevices(saResult.status === "fulfilled" ? saResult.value : []);
-        setApiDevices(apiResult.status === "fulfilled" ? apiResult.value : []);
-        if (saResult.status === "rejected") {
-          message.error("SmartAccess 设备列表加载失败");
+        let index = 0;
+        if (showSmartAccess) {
+          const saResult = results[index];
+          index += 1;
+          setSmartAccessDevices(saResult.status === "fulfilled" ? saResult.value : []);
+          if (saResult.status === "rejected") {
+            message.error("SmartAccess 设备列表加载失败");
+          }
         }
-        if (apiResult.status === "rejected") {
-          message.error("API 接入设备列表加载失败");
+        if (showApi) {
+          const apiResult = results[index];
+          setApiDevices(apiResult.status === "fulfilled" ? apiResult.value : []);
+          if (apiResult.status === "rejected") {
+            message.error("API 接入设备列表加载失败");
+          }
         }
       })
       .finally(() => {
@@ -133,8 +148,10 @@ export default function DevicePicker({
                 </div>
                 <div className="sa-canvas-picker__body">
                   <div className="sa-canvas-picker__name">{item.name}</div>
-                  {item.node_id ? (
-                    <div className="sa-canvas-picker__meta">执行端 {item.node_id}</div>
+                  {item.kind === "smartaccess" ? (
+                    <div className="sa-canvas-picker__meta">
+                      执行端 {item.node_id || "--"}
+                    </div>
                   ) : null}
                   <Tag color={item.disabled ? "default" : item.kind === "api" ? "geekblue" : "blue"}>
                     {item.disabled

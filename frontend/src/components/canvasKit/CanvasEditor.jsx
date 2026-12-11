@@ -20,7 +20,6 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import CanvasNode from "./CanvasNode";
 import { CanvasActionsContext } from "./canvasContext";
 import { LAYOUT_GAP, LAYOUT_Y, NODE_MIME } from "./graphRules";
 
@@ -133,6 +132,13 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
     [nodes, edges, model, setNodes, setEdges]
   );
 
+  /**
+   * 更新一个节点的数据。
+   *
+   * Args:
+   *     nodeId: 节点 ID。
+   *     patch: 数据补丁。
+   */
   const updateNodeData = useCallback(
     (nodeId, patch) => {
       setNodes((current) =>
@@ -144,6 +150,12 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
     [setNodes]
   );
 
+  /**
+   * 删除一个动作节点并接回前后节点。
+   *
+   * Args:
+   *     nodeId: 节点 ID。
+   */
   const removeNodeById = useCallback(
     (nodeId) => {
       const next = model.removeNode(nodes, edges, nodeId);

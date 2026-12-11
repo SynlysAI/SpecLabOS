@@ -65,12 +65,17 @@ export { canConnect, applyConnection };
  *     含 nodes 与 edges 的新对象。
  */
 export function insertNodeAtEnd(nodes, edges, type, position) {
-  return insertNodeByRule(nodes, edges, {
-    id: nextNodeId(),
-    type,
-    position,
-    data: createNodeData(type),
-  });
+  return insertNodeByRule(
+    nodes,
+    edges,
+    {
+      id: nextNodeId(),
+      type,
+      position,
+      data: createNodeData(type),
+    },
+    isActionType
+  );
 }
 
 /**
