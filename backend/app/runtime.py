@@ -28,6 +28,7 @@ from app.repositories.smartaccess_node_repository import (
 from app.repositories.smartaccess_repository import SmartAccessRepository
 from app.repositories.workflow_repository import WorkflowRepository
 from app.repositories.workflow_template_repository import WorkflowTemplateRepository
+from app.runners.gateway_sync_runner import GatewaySyncRunner
 from app.runners.device_lock_manager import DeviceLockManager
 from app.runners.smartaccess_node_sweeper import SmartAccessNodeSweeper
 from app.runners.smartaccess_run_sweeper import SmartAccessRunSweeper
@@ -37,6 +38,7 @@ from app.services.device_permission_service import DevicePermissionService
 from app.services.device_service import DeviceService
 from app.services.device_status_service import DeviceStatusService
 from app.services.event_bus import EventBus
+from app.services.gateway_sync_service import GatewaySyncService
 from app.services.external_experiment_dispatch_service import (
     ExternalExperimentDispatchService,
 )
@@ -222,6 +224,18 @@ def get_smartaccess_node_service() -> SmartAccessNodeService:
 def get_smartaccess_node_sweeper() -> SmartAccessNodeSweeper:
     """构建并缓存 SmartAccess 节点心跳扫描器。"""
     return SmartAccessNodeSweeper(get_smartaccess_node_service())
+
+
+@lru_cache(maxsize=1)
+def get_gateway_sync_service() -> GatewaySyncService:
+    """构建并缓存设备网关同步服务。"""
+    return GatewaySyncService()
+
+
+@lru_cache(maxsize=1)
+def get_gateway_sync_runner() -> GatewaySyncRunner:
+    """构建并缓存设备网关同步线程。"""
+    return GatewaySyncRunner(get_gateway_sync_service())
 
 
 @lru_cache(maxsize=1)

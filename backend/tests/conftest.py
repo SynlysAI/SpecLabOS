@@ -19,11 +19,13 @@ from app.services.smartaccess_service import SmartAccessService
 
 @pytest.fixture(autouse=True)
 def _disable_auth_by_default(monkeypatch):
-    """默认关闭鉴权,避免旧测试因新增的登录依赖而 401。
+    """默认关闭鉴权与设备网关发现,避免旧测试受登录依赖和本机网关配置影响。
 
-    需要鉴权的测试可自行 monkeypatch.setattr(get_settings().auth, "enabled", True)。
+    需要鉴权的测试可自行 monkeypatch.setattr(get_settings().auth, "enabled", True)；
+    需要网关发现的测试自行把 get_settings().gateway.url 设成地址。
     """
     monkeypatch.setattr(get_settings().auth, "enabled", False)
+    monkeypatch.setattr(get_settings().gateway, "url", "")
 
 
 @pytest.fixture

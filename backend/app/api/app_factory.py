@@ -29,6 +29,7 @@ from app.api.routes import admin as admin_routes
 from app.core.config import Settings, get_settings
 from app.core.mongo import reset_mongo_client
 from app.runtime import (
+    get_gateway_sync_runner,
     get_smartaccess_node_sweeper,
     get_smartaccess_run_sweeper,
     get_workflow_dispatcher,
@@ -126,6 +127,16 @@ def create_app(
     def _stop_smartaccess_node_sweeper() -> None:
         """停止 SmartAccess 节点心跳扫描器。"""
         get_smartaccess_node_sweeper().stop()
+
+    @application.on_event("startup")
+    def _start_gateway_sync() -> None:
+        """启动设备网关同步线程；线程启动后会立刻同步一次。"""
+        get_gateway_sync_runner().start()
+
+    @application.on_event("shutdown")
+    def _stop_gateway_sync() -> None:
+        """停止设备网关同步线程。"""
+        get_gateway_sync_runner().stop()
 
     # 生产模式：托管前端静态文件
     if _FRONTEND_DIST.is_dir():
