@@ -58,7 +58,7 @@ class WorkflowService:
 
         Args:
             template: 模板记录，workflow 字段里是步骤序列。
-            runtime_inputs: 运行时输入，键是 <步骤ID>.<参数路径>。
+            runtime_inputs: 运行时输入，键是 <步骤ID>.params.<参数路径>。
             created_by: 发起人。
 
         Returns:

@@ -27,6 +27,16 @@ def test_embedded_reference_is_interpolated_as_text() -> None:
     assert resolve_step_params("T-${step-1.task_id}", RESULTS) == "T-7"
 
 
+def test_embedded_reference_renders_objects_as_json() -> None:
+    """引用嵌在文本里且取到对象、列表或布尔值时按 JSON 拼接，不用 Python 的表示。"""
+    results = {"step-1": {"data": {"a": 1}, "items": [1, 2], "ok": True, "nothing": None}}
+
+    assert resolve_step_params("结果 ${step-1.data}", results) == '结果 {"a": 1}'
+    assert resolve_step_params("列表 ${step-1.items}", results) == "列表 [1, 2]"
+    assert resolve_step_params("成功 ${step-1.ok}", results) == "成功 true"
+    assert resolve_step_params("为空 ${step-1.nothing}", results) == "为空 null"
+
+
 def test_reference_supports_nested_path_and_index() -> None:
     """字段路径支持多层与下标。"""
     assert resolve_step_params("${step-1.result.items[0].id}", RESULTS) == "a-1"

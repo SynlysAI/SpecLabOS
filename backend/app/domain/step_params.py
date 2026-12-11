@@ -1,5 +1,6 @@
 """步骤参数里的引用与运行时输入。"""
 
+import json
 import re
 from typing import Any, Callable
 
@@ -160,16 +161,40 @@ def _walk(value: Any, path: str, visit: Callable[[str, str], None]) -> None:
 
 
 def _resolve_string(text: str, previous_results: dict[str, dict]) -> Any:
-    """解析一个字符串里的引用。"""
+    """解析一个字符串里的引用。
+
+    整串就是一个引用时返回取到的原值；引用嵌在更长的文本里时按文本拼接。
+
+    Args:
+        text: 参数里的一个字符串。
+        previous_results: 前面已完成步骤的结果，键是步骤 ID。
+
+    Returns:
+        解析后的值。
+    """
     match = REFERENCE_PATTERN.fullmatch(text.strip())
     if match:
         return _lookup_result(match.group(1), match.group(2), previous_results, text)
     return REFERENCE_PATTERN.sub(
-        lambda item: str(
+        lambda item: _to_text(
             _lookup_result(item.group(1), item.group(2), previous_results, item.group(0))
         ),
         text,
     )
+
+
+def _to_text(value: Any) -> str:
+    """把引用取到的值拼进文本。
+
+    Args:
+        value: 引用取到的值。
+
+    Returns:
+        对象、列表、布尔值与空值按 JSON 文本拼接，设备接口能直接读；其余按普通文本。
+    """
+    if isinstance(value, (dict, list)) or value is None or isinstance(value, bool):
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
 
 
 def _lookup_result(
@@ -238,7 +263,16 @@ def _replace_inputs(
     path: str,
     runtime_inputs: dict[str, str],
 ) -> Any:
-    """递归替换参数里的运行时输入占位符。"""
+    """递归替换参数里的运行时输入占位符。
+
+    Args:
+        value: 参数值。
+        path: 当前位置对应的运行时输入键。
+        runtime_inputs: 运行时输入，键是 extract_runtime_input_keys 给出的键。
+
+    Returns:
+        替换后的新值，原值不被修改。
+    """
     if isinstance(value, str):
         if RUNTIME_INPUT_PLACEHOLDER not in value:
             return value

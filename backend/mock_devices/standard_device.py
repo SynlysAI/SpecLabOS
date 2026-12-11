@@ -117,18 +117,37 @@ class TaskCreateRequest(BaseModel):
 
 
 def _now_text() -> str:
-    """返回当前 UTC 的 ISO 8601 时间。"""
+    """返回当前 UTC 的 ISO 8601 时间。
+
+    Returns:
+        当前 UTC 的 ISO 8601 时间文本。
+    """
     return datetime.now(timezone.utc).isoformat()
 
 
 def _ok(data: Any) -> dict:
-    """包一层成功包络。"""
+    """包一层成功包络。
+
+    Args:
+        data: 放在包络 data 里的数据。
+
+    Returns:
+        标准成功包络。
+    """
     return {"code": 0, "message": "ok", "data": data, "timestamp": _now_text()}
 
 
 @app.exception_handler(DeviceError)
 async def _handle_device_error(request, exc: DeviceError) -> JSONResponse:
-    """把业务错误写成标准的错误包络。"""
+    """把业务错误写成标准的错误包络。
+
+    Args:
+        request: 触发错误的请求。
+        exc: 设备侧抛出的业务错误。
+
+    Returns:
+        按业务码选择 HTTP 状态码的错误响应。
+    """
     return JSONResponse(
         status_code=HTTP_STATUS_BY_CODE.get(exc.code, 400),
         content={
@@ -142,7 +161,15 @@ async def _handle_device_error(request, exc: DeviceError) -> JSONResponse:
 
 @app.exception_handler(RequestValidationError)
 async def _handle_validation_error(request, exc: RequestValidationError) -> JSONResponse:
-    """把请求体校验失败写成标准的错误包络。"""
+    """把请求体校验失败写成标准的错误包络。
+
+    Args:
+        request: 触发错误的请求。
+        exc: 请求体校验错误。
+
+    Returns:
+        业务码为 40001 的错误响应。
+    """
     first = exc.errors()[0] if exc.errors() else {}
     field = ".".join(str(part) for part in first.get("loc", [])[1:]) or "请求体"
     return JSONResponse(
@@ -198,7 +225,14 @@ router = APIRouter(prefix="/api/v1", dependencies=[Depends(_authorize)])
 
 
 def _public(task: dict[str, Any]) -> dict[str, Any]:
-    """去掉以下划线开头的内部字段。"""
+    """去掉以下划线开头的内部字段。
+
+    Args:
+        task: 内部任务对象。
+
+    Returns:
+        可以返回给调用方的任务对象。
+    """
     return {key: value for key, value in task.items() if not key.startswith("_")}
 
 
@@ -293,7 +327,11 @@ def _validate_params(definition: dict[str, Any], params: dict[str, Any]) -> None
 
 @router.get("/device/info")
 def device_info() -> dict:
-    """返回设备信息与能力声明。"""
+    """返回设备信息与能力声明。
+
+    Returns:
+        含设备信息、支持的动作与任务类型清单的成功包络。
+    """
     return _ok(
         {
             "device_id": DEVICE_ID,
@@ -320,7 +358,11 @@ def device_info() -> dict:
 
 @router.get("/device/status")
 def device_status() -> dict:
-    """返回设备实时状态；有任务在运行时为 BUSY。"""
+    """返回设备实时状态；有任务在运行时为 BUSY。
+
+    Returns:
+        含设备状态的成功包络。
+    """
     with _LOCK:
         busy = any(task["status"] == "RUNNING" for task in _TASKS.values())
     return _ok(
@@ -337,7 +379,14 @@ def device_status() -> dict:
 
 @router.post("/tasks")
 def create_task(payload: TaskCreateRequest) -> dict:
-    """创建任务；同一 client_task_id 重复提交返回已有任务。"""
+    """创建任务；同一 client_task_id 重复提交返回已有任务。
+
+    Args:
+        payload: 创建任务的请求体。
+
+    Returns:
+        新建任务或已有任务的成功包络。
+    """
     definition = next(
         (item for item in TASK_TYPES if item["task_type"] == payload.task_type),
         None,
@@ -390,7 +439,11 @@ def create_task(payload: TaskCreateRequest) -> dict:
 
 @router.get("/tasks")
 def list_tasks() -> dict:
-    """按创建时间倒序返回任务列表。"""
+    """按创建时间倒序返回任务列表。
+
+    Returns:
+        含任务列表与分页信息的成功包络。
+    """
     with _LOCK:
         items = [_public(task) for task in _TASKS.values()]
     items.sort(key=lambda item: item["created_at"], reverse=True)
@@ -399,13 +452,27 @@ def list_tasks() -> dict:
 
 @router.get("/tasks/{task_id}")
 def get_task(task_id: str) -> dict:
-    """返回任务详情。"""
+    """返回任务详情。
+
+    Args:
+        task_id: 任务 ID。
+
+    Returns:
+        推进到当前时刻的任务详情。
+    """
     return _ok(_refresh(task_id))
 
 
 @router.post("/tasks/{task_id}/start")
 def start_task(task_id: str) -> dict:
-    """启动已创建的任务；重复启动返回当前状态。"""
+    """启动已创建的任务；重复启动返回当前状态。
+
+    Args:
+        task_id: 任务 ID。
+
+    Returns:
+        启动后的任务详情。
+    """
     with _LOCK:
         task = _get_locked(task_id)
         if task["status"] == "RUNNING":
@@ -418,7 +485,14 @@ def start_task(task_id: str) -> dict:
 
 @router.post("/tasks/{task_id}/pause")
 def pause_task(task_id: str) -> dict:
-    """暂停运行中的任务，记下剩余时长。"""
+    """暂停运行中的任务，记下剩余时长。
+
+    Args:
+        task_id: 任务 ID。
+
+    Returns:
+        暂停后的任务详情。
+    """
     with _LOCK:
         task = _get_locked(task_id)
         if task["status"] == "PAUSED":
@@ -438,7 +512,14 @@ def pause_task(task_id: str) -> dict:
 
 @router.post("/tasks/{task_id}/resume")
 def resume_task(task_id: str) -> dict:
-    """恢复已暂停的任务；运行中的任务直接返回。"""
+    """恢复已暂停的任务；运行中的任务直接返回。
+
+    Args:
+        task_id: 任务 ID。
+
+    Returns:
+        恢复后的任务详情。
+    """
     with _LOCK:
         task = _get_locked(task_id)
         if task["status"] == "RUNNING":
@@ -452,7 +533,14 @@ def resume_task(task_id: str) -> dict:
 
 @router.post("/tasks/{task_id}/stop")
 def stop_task(task_id: str) -> dict:
-    """停止任务；已结束的任务再停止返回状态冲突。"""
+    """停止任务；已结束的任务再停止返回状态冲突。
+
+    Args:
+        task_id: 任务 ID。
+
+    Returns:
+        已取消的任务详情。
+    """
     with _LOCK:
         task = _get_locked(task_id)
         if task["status"] in TERMINAL_STATES:
@@ -465,7 +553,14 @@ def stop_task(task_id: str) -> dict:
 
 @router.get("/tasks/{task_id}/results")
 def get_results(task_id: str) -> dict:
-    """返回任务结果；未就绪时返回 40901，失败或取消的任务返回空结果。"""
+    """返回任务结果；未就绪时返回 40901，失败或取消的任务返回空结果。
+
+    Args:
+        task_id: 任务 ID。
+
+    Returns:
+        含指标与数据的任务结果成功包络。
+    """
     task = _refresh(task_id)
     if task["status"] in ("FAILED", "CANCELED"):
         return _ok({"task_id": task_id, "status": task["status"], "metrics": [], "data": {}})
@@ -491,7 +586,14 @@ def get_results(task_id: str) -> dict:
 
 @router.get("/tasks/{task_id}/files")
 def list_files(task_id: str) -> dict:
-    """返回任务的结果文件清单。"""
+    """返回任务的结果文件清单。
+
+    Args:
+        task_id: 任务 ID。
+
+    Returns:
+        含文件列表与分页信息的成功包络。
+    """
     task = _refresh(task_id)
     if task["status"] != "COMPLETED":
         raise DeviceError(40901, "状态冲突：任务没有产生结果文件")
@@ -517,7 +619,15 @@ def list_files(task_id: str) -> dict:
 
 @router.get("/tasks/{task_id}/files/{file_id}/download")
 def download_file(task_id: str, file_id: str) -> Response:
-    """下载结果文件，返回文本内容而不是 JSON 包络。"""
+    """下载结果文件，返回文本内容而不是 JSON 包络。
+
+    Args:
+        task_id: 任务 ID。
+        file_id: 文件 ID。
+
+    Returns:
+        CSV 文件响应。
+    """
     task = _refresh(task_id)
     if file_id != "F-0001" or task["status"] != "COMPLETED":
         raise DeviceError(40401, f"文件不存在：{file_id}")

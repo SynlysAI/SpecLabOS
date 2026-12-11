@@ -125,7 +125,16 @@ def create_workflow_run(
     user: dict = Depends(get_current_user_required),
     permission_service: DevicePermissionService = Depends(_get_permission_service),
 ) -> WorkflowRunCreateResponse:
-    """基于工作流模板创建一次运行。"""
+    """基于工作流模板创建一次运行。
+
+    Args:
+        payload: 模板标识与运行时输入。
+        user: 当前登录用户。
+        permission_service: 设备权限服务。
+
+    Returns:
+        新建运行的编号与状态。
+    """
     canvas_service = get_workflow_canvas_service()
     template = canvas_service.get_template(payload.template_id, payload.template_version)
     if template is None:
@@ -289,7 +298,16 @@ def bind_run_data_file(
     payload: dict,
     auth_context: dict = Depends(require_smartaccess_auth),
 ) -> dict:
-    """把数据文件绑定到运行，API 运行与 SmartAccess 运行通用。"""
+    """把数据文件绑定到运行，API 运行与 SmartAccess 运行通用。
+
+    Args:
+        run_id: 运行编号。
+        payload: 请求体，含 file_id。
+        auth_context: SmartAccess 鉴权依赖注入的上下文。
+
+    Returns:
+        绑定后的文件投影。
+    """
     file_id = str((payload or {}).get("file_id") or "").strip()
     if not file_id:
         raise HTTPException(status_code=400, detail="缺少 file_id")
@@ -302,5 +320,14 @@ def unbind_run_data_file(
     file_id: str,
     auth_context: dict = Depends(require_smartaccess_auth),
 ) -> dict:
-    """解除数据文件与运行的绑定。"""
+    """解除数据文件与运行的绑定。
+
+    Args:
+        run_id: 运行编号。
+        file_id: 数据文件 ID。
+        auth_context: SmartAccess 鉴权依赖注入的上下文。
+
+    Returns:
+        解绑后的文件投影。
+    """
     return get_workflow_run_service().unbind_data_file(run_id, file_id)

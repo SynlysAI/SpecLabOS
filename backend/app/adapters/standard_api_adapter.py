@@ -143,6 +143,25 @@ class StandardApiAdapter(ExecutionAdapter):
         """
         return action_suffix(capability_key) in STANDARD_ACTIONS
 
+    @staticmethod
+    def _task_id(config: dict) -> str:
+        """读取参数里的设备侧任务 ID。
+
+        Args:
+            config: 步骤参数。
+
+        Returns:
+            设备侧任务 ID。
+
+        Raises:
+            StandardApiError: 没有填写任务 ID。
+        """
+        task_id = str((config or {}).get("task_id") or "").strip()
+        if not task_id:
+            raise StandardApiError("缺少设备侧任务 ID（task_id）")
+        return task_id
+
+
     def _create_task(self, client: StandardApiClient, params: ExecutionParams) -> dict:
         """下发设备侧任务，按配置等待其完成。
 
@@ -219,21 +238,3 @@ class StandardApiAdapter(ExecutionAdapter):
             except StandardApiError:
                 pass
         return result
-
-    @staticmethod
-    def _task_id(config: dict) -> str:
-        """读取参数里的设备侧任务 ID。
-
-        Args:
-            config: 步骤参数。
-
-        Returns:
-            设备侧任务 ID。
-
-        Raises:
-            StandardApiError: 没有填写任务 ID。
-        """
-        task_id = str((config or {}).get("task_id") or "").strip()
-        if not task_id:
-            raise StandardApiError("缺少设备侧任务 ID（task_id）")
-        return task_id

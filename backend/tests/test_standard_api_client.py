@@ -129,6 +129,19 @@ def test_unknown_business_code_keeps_device_message() -> None:
     assert exc_info.value.message == "设备返回错误：自定义错误"
 
 
+def test_non_numeric_business_code_is_reported_as_standard_error() -> None:
+    """包络里的业务码不是数字时按响应格式不正确处理，不漏出 ValueError。"""
+    requester = RecordingRequester(
+        FakeResponse({"code": "E-1", "message": "boom", "data": None})
+    )
+    client = _client(requester)
+
+    with pytest.raises(StandardApiError) as exc_info:
+        client.get_device_info()
+
+    assert "格式不正确" in exc_info.value.message
+
+
 @pytest.mark.parametrize(
     "error, fragment",
     [

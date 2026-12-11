@@ -221,7 +221,13 @@ class StandardApiClient:
                 f"设备响应格式不正确：{path}",
                 http_status=http_status,
             )
-        code = int(body.get("code") or 0)
+        try:
+            code = int(body.get("code") or 0)
+        except (TypeError, ValueError) as exc:
+            raise StandardApiError(
+                f"设备响应格式不正确：{path}",
+                http_status=http_status,
+            ) from exc
         message = str(body.get("message") or "").strip()
         if code != 0:
             label = BUSINESS_CODE_MESSAGES.get(code, "设备返回错误")

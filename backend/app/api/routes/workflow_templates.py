@@ -22,7 +22,17 @@ def list_workflow_templates(
     source: str | None = None,
     user: dict = Depends(get_current_user_required),
 ) -> WorkflowTemplateListResponse:
-    """返回统一的工作流模板列表，按发布时间倒序。"""
+    """返回统一的工作流模板列表，按发布时间倒序。
+
+    Args:
+        keyword: 模糊匹配模板 ID、版本与名称。
+        access_type: 按接入方式过滤，api 或 smartaccess。
+        source: 按来源过滤，如 web、smartaccess。
+        user: 当前登录用户，由鉴权依赖注入。
+
+    Returns:
+        API 模板与 SmartAccess 模板合在一起的列表。
+    """
     presented: list[dict] = []
     if access_type in (None, "", "api"):
         for item in get_workflow_canvas_service().list_templates(keyword=keyword):
@@ -50,7 +60,16 @@ def get_workflow_template(
     template_version: str,
     user: dict = Depends(get_current_user_required),
 ) -> WorkflowTemplateDetailResponse:
-    """读取 API 模板详情，含画布与工作流。"""
+    """读取 API 模板详情，含画布与工作流。
+
+    Args:
+        template_id: 模板 ID。
+        template_version: 模板版本。
+        user: 当前登录用户，由鉴权依赖注入。
+
+    Returns:
+        模板详情。
+    """
     record = get_workflow_canvas_service().get_template(template_id, template_version)
     if record is None:
         raise HTTPException(status_code=404, detail="工作流模板不存在")
@@ -64,7 +83,17 @@ def delete_workflow_template(
     user: dict = Depends(get_current_user_required),
     permission_service: DevicePermissionService = Depends(_get_permission_service),
 ) -> dict:
-    """删除 API 模板版本，需要该设备的控制权限。"""
+    """删除 API 模板版本，需要该设备的控制权限。
+
+    Args:
+        template_id: 模板 ID。
+        template_version: 模板版本。
+        user: 当前登录用户。
+        permission_service: 设备权限服务。
+
+    Returns:
+        删除结果。
+    """
     canvas_service = get_workflow_canvas_service()
     record = canvas_service.get_template(template_id, template_version)
     if record is None:
