@@ -92,7 +92,7 @@ def extract_runtime_input_keys(steps: list[dict]) -> list[str]:
         steps: 工作流步骤列表。
 
     Returns:
-        键列表，每项形如 <步骤ID>.<参数路径>。
+        键列表，每项形如 <步骤ID>.params.<参数路径>。
     """
     keys: list[str] = []
     for step in steps or []:

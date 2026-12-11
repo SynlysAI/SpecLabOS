@@ -252,3 +252,70 @@ def test_wait_step_sleeps_without_device_lock(monkeypatch) -> None:
     assert payload == {"waited_seconds": 3.0}
     assert slept == [3.0]
     assert adapter_service.params is None
+
+
+def test_wait_step_resolves_param_references(monkeypatch) -> None:
+    """验证等待步骤的时长可以引用前序步骤的结果。"""
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda seconds: slept.append(seconds))
+    runner, _adapter_service = _build_runner(
+        DeviceLockManager(),
+        ExecutionResult(success=True, data={"result": "ok"}),
+    )
+    step = {
+        "step_id": "step-2",
+        "device_key": "nmr_2278",
+        "action_key": "system.wait",
+        "params": {"wait_seconds": "${step-1.wait_seconds}"},
+    }
+
+    status, payload = runner.run_step("run-1", step, {"step-1": {"wait_seconds": 2}})
+
+    assert status == StepRunStatus.SUCCESS
+    assert payload == {"waited_seconds": 2.0}
+    assert slept == [2.0]
+
+
+def test_wait_step_fails_when_reference_cannot_be_resolved() -> None:
+    """验证等待步骤引用解析不了时失败并写明原因。"""
+    runner, _adapter_service = _build_runner(
+        DeviceLockManager(),
+        ExecutionResult(success=True, data={"result": "ok"}),
+    )
+    step = {
+        "step_id": "step-1",
+        "device_key": "nmr_2278",
+        "action_key": "system.wait",
+        "params": {"wait_seconds": "${step-9.wait_seconds}"},
+    }
+
+    status, payload = runner.run_step("run-1", step, {"step-1": {"wait_seconds": 2}})
+
+    assert status == StepRunStatus.FAILED
+    assert "step-9" in payload["error"]
+
+
+def test_wait_step_fails_on_invalid_duration(monkeypatch) -> None:
+    """等待时长缺失、不是数字或为负时步骤失败，而不是不等待就成功。"""
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda seconds: slept.append(seconds))
+    runner, _adapter_service = _build_runner(
+        DeviceLockManager(),
+        ExecutionResult(success=True, data={"result": "ok"}),
+    )
+
+    for bad in (None, "abc", -5, "nan"):
+        params = {} if bad is None else {"wait_seconds": bad}
+        step = {
+            "step_id": "step-1",
+            "device_key": "nmr_2278",
+            "action_key": "system.wait",
+            "params": params,
+        }
+
+        status, payload = runner.run_step("run-1", step)
+
+        assert status == StepRunStatus.FAILED, bad
+        assert "wait_seconds 不合法" in payload["error"]
+
+    assert slept == []

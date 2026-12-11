@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import time
 from typing import Any
 
@@ -65,7 +66,19 @@ class WorkflowRunner:
         step_id = step["step_id"]
 
         if action_key == BUILTIN_WAIT_ACTION:
-            return self._run_wait_step(run_id, step_id, step.get("params", {}))
+            try:
+                params = resolve_step_params(step.get("params", {}), previous_results or {})
+            except StepParamReferenceError as exc:
+                payload = {"error": str(exc)}
+                self._emit(
+                    run_id,
+                    RunEventType.STEP_FAILED,
+                    step_key=step_id,
+                    payload=payload,
+                    message="等待步骤的参数引用无法解析",
+                )
+                return StepRunStatus.FAILED, payload
+            return self._run_wait_step(run_id, step_id, params)
 
         if not self._lock_manager.acquire(device_key, run_id):
             self._emit(
@@ -157,12 +170,28 @@ class WorkflowRunner:
             params: 步骤参数，wait_seconds 是等待时长。
 
         Returns:
-            成功状态与实际等待的秒数。
+            成功时是成功状态与实际等待的秒数；时长缺失或不合法时是失败状态与原因。
         """
+        raw = params.get("wait_seconds")
         try:
-            wait_seconds = float(params.get("wait_seconds") or 0)
+            wait_seconds = float(raw) if raw is not None else float("nan")
         except (TypeError, ValueError):
-            wait_seconds = 0.0
+            wait_seconds = float("nan")
+        if not math.isfinite(wait_seconds) or wait_seconds < 0:
+            payload = {
+                "error": (
+                    f"等待步骤的 wait_seconds 不合法：{raw!r}，"
+                    "需要是不小于 0 的秒数"
+                )
+            }
+            self._emit(
+                run_id,
+                RunEventType.STEP_FAILED,
+                step_key=step_id,
+                payload=payload,
+                message="等待步骤的等待时长不合法",
+            )
+            return StepRunStatus.FAILED, payload
         wait_seconds = min(wait_seconds, MAX_WAIT_SECONDS)
         self._emit(
             run_id,
