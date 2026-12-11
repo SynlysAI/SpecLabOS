@@ -54,6 +54,8 @@ class WorkflowRunItem(BaseModel):
     total_steps: int = 0
     started_at: str = "--"
     source: str = "speclabos"
+    template_id: str = ""
+    template_version: str = ""
 
 
 class WorkflowRunListResponse(BaseModel):

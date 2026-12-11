@@ -21,6 +21,8 @@ from app.api.routes import (
     smartaccess,
     smartaccess_canvas,
     tools,
+    workflow_canvas,
+    workflow_templates,
     workflows,
 )
 from app.api.routes import admin as admin_routes
@@ -68,6 +70,8 @@ def create_app(
     application.include_router(smartaccess_canvas.router)
     application.include_router(external_experiment_dispatches.router)
     application.include_router(data_assets.router)
+    application.include_router(workflow_canvas.router)
+    application.include_router(workflow_templates.router)
     application.include_router(workflows.router)
     application.include_router(workflows.workflow_runs_router)
     application.include_router(logs.router)

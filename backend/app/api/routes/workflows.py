@@ -9,6 +9,7 @@ from app.domain.models import WorkflowDefinitionCreate, WorkflowStepDefinition
 from app.runtime import (
     get_device_permission_service,
     get_smartaccess_service,
+    get_workflow_canvas_service,
     get_workflow_repository,
 )
 from app.services.device_permission_service import DevicePermissionService
@@ -20,6 +21,10 @@ from app.schemas.workflow import (
     WorkflowListResponse,
     WorkflowRunDetailResponse,
     WorkflowRunListResponse,
+)
+from app.schemas.workflow_canvas import (
+    WorkflowRunCreateRequest,
+    WorkflowRunCreateResponse,
 )
 
 
@@ -96,6 +101,30 @@ def create_workflow(
     )
 
 
+@workflow_runs_router.post("", response_model=WorkflowRunCreateResponse)
+def create_workflow_run(
+    payload: WorkflowRunCreateRequest,
+    user: dict = Depends(get_current_user_required),
+    permission_service: DevicePermissionService = Depends(_get_permission_service),
+) -> WorkflowRunCreateResponse:
+    """基于工作流模板创建一次运行。"""
+    canvas_service = get_workflow_canvas_service()
+    template = canvas_service.get_template(payload.template_id, payload.template_version)
+    if template is None:
+        raise HTTPException(status_code=404, detail="工作流模板不存在")
+    permission_service.assert_control(user, [template.get("device_key")])
+    canvas_service.assert_dispatchable(template)
+    try:
+        _definition, run = _get_workflow_service().create_run_from_template(
+            template,
+            payload.runtime_inputs,
+            created_by=str(user.get("username") or "web"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WorkflowRunCreateResponse(run_id=run.run_id, status=run.status)
+
+
 @workflow_runs_router.get("", response_model=WorkflowRunListResponse)
 def list_workflow_runs(
     keyword: str | None = Query(default=None),
@@ -131,6 +160,8 @@ def list_workflow_runs(
                     "started_at": format_datetime(
                         item.get("started_at") or item.get("created_at")
                     ),
+                    "template_id": item.get("template_id") or "",
+                    "template_version": item.get("template_version") or "",
                     "source": "speclabos",
                 }
             )

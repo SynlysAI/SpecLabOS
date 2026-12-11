@@ -325,6 +325,8 @@ class SmartAccessService:
                 ),
                 "source": "smartaccess",
                 "template_source": item.get("template_source") or "smartaccess",
+                "template_id": item.get("template_id") or "",
+                "template_version": item.get("template_version") or "",
             }
             for item in records
         ]
