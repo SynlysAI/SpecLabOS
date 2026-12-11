@@ -1,5 +1,6 @@
 """任务账本与任务管理器测试。"""
 
+import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -8,6 +9,7 @@ import pytest
 
 from gateway.device_base import DeviceInstance, TaskContext, task_type
 from gateway.envelope import now_text
+from gateway.errors import DeviceUnreachable
 from gateway.loader import load_package
 from gateway.store import TaskStore
 from gateway.tasks import CANCELED_ERROR, RESTART_ERROR, TaskError, TaskManager
@@ -408,3 +410,147 @@ def test_cleanup_deletes_only_old_finished_tasks() -> None:
     assert store.get("T-OLD00000001") is None
     assert store.get("T-OLD00000002") is not None
     assert store.get("T-NEW00000003") is not None
+
+
+def test_stop_task_stuck_in_uncancelable_call() -> None:
+    """停止卡在不响应取消调用里的任务：接口快回、阻塞期间判忙、结束后保持原终态。"""
+    profile, device_class = _load_demo()
+
+    class StuckDevice(device_class):
+        """任务方法不检查停止请求的示例设备。"""
+
+        @task_type("stuck_run", name="不响应停止的耗时任务")
+        def stuck_run(self, params: dict, task: TaskContext) -> dict:
+            """直接阻塞在系统睡眠里，不协作检查停止请求。"""
+            time.sleep(1.5)
+            return {"done": True}
+
+    device = StuckDevice(DeviceInstance(device_id="demo-stuck", package="demo"), profile)
+    manager = TaskManager(TaskStore(":memory:"))
+    running = manager.create_task(device, {"task_type": "stuck_run", "auto_start": True})
+
+    started = time.monotonic()
+    stopped = manager.stop_task(device, running["task_id"])
+
+    assert time.monotonic() - started < 3
+    assert stopped["task_id"] == running["task_id"]
+    assert manager.current_task_id("demo-stuck") == running["task_id"]
+    with pytest.raises(TaskError) as exc_info:
+        manager.create_task(device, {"task_type": "stuck_run", "auto_start": True})
+    assert exc_info.value.code == 41002
+    final = _wait_terminal(manager, device, running["task_id"])
+    assert final["status"] == "COMPLETED"
+    assert final["result_ready"] is True
+    _wait_until(lambda: manager.current_task_id("demo-stuck") is None)
+    manager.shutdown()
+
+
+def test_unexpected_exception_marks_failed_and_frees_device() -> None:
+    """设备包抛未预期异常时记为 FAILED 并带 E-GATEWAY-02，设备随后能接新任务。"""
+    profile, device_class = _load_demo()
+
+    class BoomDevice(device_class):
+        """抛未预期异常的示例设备。"""
+
+        @task_type("boom", name="抛运行时错误的任务")
+        def boom(self, params: dict, task: TaskContext) -> dict:
+            """直接抛 RuntimeError。"""
+            raise RuntimeError("示例炸裂")
+
+    device = BoomDevice(DeviceInstance(device_id="demo-boom", package="demo"), profile)
+    manager = TaskManager(TaskStore(":memory:"))
+    created = manager.create_task(device, {"task_type": "boom", "auto_start": True})
+
+    final = _wait_terminal(manager, device, created["task_id"])
+
+    assert final["status"] == "FAILED"
+    assert final["error"]["code"] == "E-GATEWAY-02"
+    assert final["error"]["message"].startswith("设备包执行出错")
+    following = manager.create_task(
+        device, {"task_type": "measure", "params": {"sample": "after-boom"}, "auto_start": True}
+    )
+    assert _wait_terminal(manager, device, following["task_id"])["status"] == "COMPLETED"
+    manager.shutdown()
+
+
+def test_unreachable_marks_failed_and_frees_device() -> None:
+    """设备接口不可达时记为 FAILED 并带 E-UNREACHABLE，设备随后能接新任务。"""
+    profile, device_class = _load_demo()
+
+    class DownDevice(device_class):
+        """接口不可达的示例设备。"""
+
+        @task_type("unreachable_run", name="接口不可达的任务")
+        def unreachable_run(self, params: dict, task: TaskContext) -> dict:
+            """直接抛 DeviceUnreachable。"""
+            raise DeviceUnreachable("示例设备接口连不上")
+
+    device = DownDevice(DeviceInstance(device_id="demo-down", package="demo"), profile)
+    manager = TaskManager(TaskStore(":memory:"))
+    created = manager.create_task(device, {"task_type": "unreachable_run", "auto_start": True})
+
+    final = _wait_terminal(manager, device, created["task_id"])
+
+    assert final["status"] == "FAILED"
+    assert final["error"]["code"] == "E-UNREACHABLE"
+    following = manager.create_task(
+        device, {"task_type": "measure", "params": {"sample": "after-down"}, "auto_start": True}
+    )
+    assert _wait_terminal(manager, device, following["task_id"])["status"] == "COMPLETED"
+    manager.shutdown()
+
+
+def test_store_write_failure_does_not_block_device(setup) -> None:
+    """账本写终态失败时设备仍会释放，不会一直判忙。"""
+    device, manager = setup
+
+    def broken_update(task_id: str, **fields) -> None:
+        """模拟账本写入失败。
+
+        Args:
+            task_id: 任务 ID。
+            fields: 要更新的列。
+        """
+        raise sqlite3.OperationalError("database is locked")
+
+    original_update = manager._store.update
+    manager._store.update = broken_update
+    created = manager.create_task(
+        device, {"task_type": "measure", "params": {"sample": "S-009"}, "auto_start": True}
+    )
+    _wait_until(lambda: manager.current_task_id("demo-01") is None)
+
+    manager._store.update = original_update
+    assert manager.get_task(device, created["task_id"])["status"] == "RUNNING"
+    following = manager.create_task(
+        device, {"task_type": "measure", "params": {"sample": "S-010"}, "auto_start": True}
+    )
+    assert _wait_terminal(manager, device, following["task_id"])["status"] == "COMPLETED"
+
+
+def test_shutdown_requests_stop_and_waits() -> None:
+    """shutdown 先对在跑的任务发停止请求再等待：停止函数被调用，任务最终 CANCELED。"""
+    HOOK_CALLS.clear()
+    profile, device_class = _load_demo()
+
+    class HookDevice(device_class):
+        """带停止钩子的示例设备。"""
+
+        @task_type("hooked_run", name="带停止钩子的耗时任务")
+        def hooked_run(self, params: dict, task: TaskContext) -> dict:
+            """登记停止函数后长跑。"""
+            task.on_stop(lambda: HOOK_CALLS.append(task.task_id))
+            task.report(10, "运行中")
+            for _ in range(100):
+                task.sleep(0.05)
+            return {"done": True}
+
+    device = HookDevice(DeviceInstance(device_id="demo-hook", package="demo"), profile)
+    manager = TaskManager(TaskStore(":memory:"))
+    running = manager.create_task(device, {"task_type": "hooked_run", "auto_start": True})
+    _wait_until(lambda: manager.get_task(device, running["task_id"])["progress"] > 0)
+
+    manager.shutdown()
+
+    assert HOOK_CALLS == [running["task_id"]]
+    assert _wait_terminal(manager, device, running["task_id"])["status"] == "CANCELED"

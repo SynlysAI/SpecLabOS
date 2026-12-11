@@ -2,6 +2,7 @@
 
 import logging
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -354,17 +355,22 @@ class TaskManager:
             return self._running.get(device_id)
 
     def shutdown(self, wait_seconds: float = SHUTDOWN_WAIT_SECONDS) -> None:
-        """停止并等待在跑的任务线程。
+        """先对在跑的任务发停止请求，再等待任务线程结束。
 
         等不到的不强杀：它们由下次启动时的 recover_after_restart 标为失败。
 
         Args:
-            wait_seconds: 每个线程最多等待的秒数。
+            wait_seconds: 所有线程共用的最长等待秒数。
         """
         with self._lock:
+            contexts = list(self._contexts.values())
             threads = list(self._threads.values())
+        for context in contexts:
+            # 在锁外执行停止函数：它可能要调厂商接口，不能拖住其它设备
+            context.request_cancel()
+        deadline = time.monotonic() + max(float(wait_seconds), 0.0)
         for thread in threads:
-            thread.join(timeout=max(float(wait_seconds), 0.0))
+            thread.join(timeout=max(deadline - time.monotonic(), 0.0))
 
     @staticmethod
     def _validate_params(spec: TaskTypeSpec, params: dict[str, Any]) -> None:
@@ -486,7 +492,10 @@ class TaskManager:
         """在工作线程里执行任务方法，并把结果写成终态。
 
         任务方法正常返回记为 COMPLETED；抛 TaskCanceled 记为 CANCELED；
-        抛 DeviceError、DeviceUnreachable 或其它异常记为 FAILED 并带上原因。
+        抛 DeviceError、DeviceUnreachable 或其它任何异常记为 FAILED 并带上原因。
+        内存表（正在执行、上下文、线程）的清理由 finally 保证，任务出任何情况
+        都不会把设备一直判忙；写终态失败只记日志，账本里这条仍是未结束，
+        由下次启动时的 recover_after_restart 标为失败。
 
         Args:
             device: 设备。
@@ -514,18 +523,30 @@ class TaskManager:
                 {"code": PACKAGE_ERROR_CODE, "message": f"设备包执行出错：{exc}"},
                 None,
             )
-        with self._lock:
-            fields: dict[str, Any] = {
-                "status": status,
-                "step": "",
-                "ended_at": now_text(),
-                "error": error,
-                "result": data,
-            }
-            if status == "COMPLETED":
-                fields["progress"] = 100
-            self._finish(task_id, **fields)
-            if self._running.get(device.device_id) == task_id:
-                self._running.pop(device.device_id)
-            self._contexts.pop(task_id, None)
-            self._threads.pop(task_id, None)
+        except BaseException as exc:  # noqa: BLE001 - 设备包在工作线程里抛出的任何东西都要落成终态
+            logger.exception("设备 %s 的任务 %s 执行出错", device.device_id, task_id)
+            status, error, data = (
+                "FAILED",
+                {"code": PACKAGE_ERROR_CODE, "message": f"设备包执行出错：{exc}"},
+                None,
+            )
+        try:
+            with self._lock:
+                fields: dict[str, Any] = {
+                    "status": status,
+                    "step": "",
+                    "ended_at": now_text(),
+                    "error": error,
+                    "result": data,
+                }
+                if status == "COMPLETED":
+                    fields["progress"] = 100
+                self._finish(task_id, **fields)
+        except Exception:  # noqa: BLE001 - 写终态失败不能挡住内存表清理
+            logger.exception("任务 %s 写终态失败，将由下次启动时标记为失败", task_id)
+        finally:
+            with self._lock:
+                if self._running.get(device.device_id) == task_id:
+                    self._running.pop(device.device_id)
+                self._contexts.pop(task_id, None)
+                self._threads.pop(task_id, None)
