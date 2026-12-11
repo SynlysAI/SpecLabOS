@@ -87,15 +87,6 @@ export function isTaskNode(catalog, data) {
  * Returns:
  *     默认值组成的对象。
  */
-/**
- * 取参数定义里带默认值的字段。
- *
- * Args:
- *     schema: JSON Schema。
- *
- * Returns:
- *     默认值组成的对象。
- */
 function schemaDefaults(schema) {
   const defaults = {};
   Object.entries(schema?.properties || {}).forEach(([name, definition]) => {
@@ -203,6 +194,15 @@ function findBySuffix(catalog, suffix) {
   );
 }
 
+/**
+ * 构造「控制」分组的节点库条目，只保留设备声明支持的动作。
+ *
+ * Args:
+ *     catalog: 设备能力目录。
+ *
+ * Returns:
+ *     节点库条目列表。
+ */
 function buildControlItems(catalog) {
   return CONTROL_SUFFIXES.filter((suffix) =>
     (catalog.supported_actions || []).includes(SUPPORTED_ACTION_BY_SUFFIX[suffix])
@@ -212,6 +212,15 @@ function buildControlItems(catalog) {
     .map((action) => actionItem(catalog, action, "control", KIND_COLORS.control));
 }
 
+/**
+ * 构造「查询」分组的节点库条目。
+ *
+ * Args:
+ *     catalog: 设备能力目录。
+ *
+ * Returns:
+ *     节点库条目列表。
+ */
 function buildQueryItems(catalog) {
   return QUERY_SUFFIXES.map((suffix) => findBySuffix(catalog, suffix))
     .filter(Boolean)
