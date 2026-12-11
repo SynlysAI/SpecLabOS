@@ -74,3 +74,11 @@ smartaccess:
 
 external_api:
   api_token: dev-speclabos-token
+
+gateway:
+  # 设备网关地址；留空即关闭设备发现（示例：http://127.0.0.1:8030）
+  url: ""
+  # 存放设备网关访问令牌的环境变量名
+  token_env: DEVICE_GATEWAY_TOKEN
+  # 后台同步设备清单的周期（秒，默认 60）
+  sync_interval_seconds: 60
