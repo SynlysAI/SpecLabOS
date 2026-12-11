@@ -46,6 +46,12 @@ LONG_RUN_SCHEMA = {
 class DemoDevice(Device):
     """示例设备：演示瞬时任务、耗时任务、失败与结果文件的写法。"""
 
+    # 结果文件定义：文件 ID、文件名模板、格式、媒体类型、内容模板；task_id 由模板填充
+    _FILES: tuple[tuple[str, str, str, str, str], ...] = (
+        ("F-0001", "{task_id}-result.csv", "csv", "text/csv", "task,{task_id}\nstatus,COMPLETED\n"),
+        ("F-0002", "{task_id}-测量报告.txt", "txt", "text/plain", "{task_id} 测量报告\n结果正常\n"),
+    )
+
     def __init__(self, instance: DeviceInstance, profile: DeviceProfile) -> None:
         """初始化示例设备。
 
@@ -103,31 +109,54 @@ class DemoDevice(Device):
         """演示失败：抛 DeviceError，任务记为失败并带上原因。"""
         raise DeviceError("示例故障：缺试剂")
 
+    @task_type("export_report", name="导出报告", description="演示结果文件：英文名与中文名各一个")
+    def export_report(self, params: dict, task: TaskContext) -> dict:
+        """生成两份结果文件后立即返回。
+
+        Args:
+            params: 任务参数。
+            task: 任务上下文。
+
+        Returns:
+            文件数量。
+        """
+        task.report(50, "生成报告")
+        return {"files": 2}
+
     def list_files(self, task: dict) -> list[dict]:
-        """测量任务带一个结果文件，其它任务没有文件。
+        """列出任务的结果文件。
+
+        测量任务带一个英文名文件；导出报告任务带英文名与中文名各一个；其它任务没有文件。
 
         Args:
             task: 任务对象。
 
         Returns:
-            文件对象列表。
+            标准 4.7.1 节的文件对象列表。
         """
-        if task.get("task_type") != "measure":
+        if task.get("task_type") == "measure":
+            file_ids = ("F-0001",)
+        elif task.get("task_type") == "export_report":
+            file_ids = ("F-0001", "F-0002")
+        else:
             return []
+        created_at = task.get("ended_at") or now_text()
         return [
             {
-                "file_id": "F-0001",
-                "name": f"{task['task_id']}-result.csv",
-                "format": "csv",
-                "size": 32,
+                "file_id": file_id,
+                "name": name_template.format(task_id=task["task_id"]),
+                "format": file_format,
+                "size": len(content_template.format(task_id=task["task_id"]).encode("utf-8")),
                 "category": "report",
                 "checksum": None,
-                "created_at": task.get("ended_at") or now_text(),
+                "created_at": created_at,
             }
+            for file_id, name_template, file_format, _media_type, content_template in self._FILES
+            if file_id in file_ids
         ]
 
     def read_file(self, task: dict, file_id: str) -> tuple[bytes, str]:
-        """读取结果文件。
+        """读取一个结果文件。
 
         Args:
             task: 任务对象。
@@ -139,7 +168,8 @@ class DemoDevice(Device):
         Raises:
             KeyError: 文件不存在。
         """
-        if file_id != "F-0001":
-            raise KeyError(file_id)
-        content = f"task,{task['task_id']}\nstatus,COMPLETED\n".encode("utf-8")
-        return content, "text/csv"
+        for known_id, _name_template, _file_format, media_type, content_template in self._FILES:
+            if known_id == file_id:
+                content = content_template.format(task_id=task["task_id"]).encode("utf-8")
+                return content, media_type
+        raise KeyError(file_id)

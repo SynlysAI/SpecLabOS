@@ -50,6 +50,7 @@ def test_device_info_follows_envelope(gateway) -> None:
         "task.list",
     ]
     assert [item["task_type"] for item in body["data"]["task_types"]] == [
+        "export_report",
         "fail",
         "long_run",
         "measure",

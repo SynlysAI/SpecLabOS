@@ -7,6 +7,7 @@ import shutil
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,13 +20,47 @@ TERMINAL = ("COMPLETED", "FAILED", "CANCELED")
 DEVICE_STATES = ("IDLE", "BUSY", "MAINTENANCE", "ERROR")
 ENVELOPE_KEYS = {"code", "message", "data", "timestamp"}
 
-# 包目录、实例配置的附加内容、用来验证下发的任务类型、任务参数
+def _target(
+    package_dir: Path,
+    task_type: str,
+    params: dict,
+    *,
+    long_task: tuple[str, dict] | None = None,
+    failing_task: tuple[str, dict] | None = None,
+    files_task: tuple[str, dict] | None = None,
+) -> tuple:
+    """把一个设备包在一致性测试里要用的信息打成一个元组。
+
+    Args:
+        package_dir: 设备包目录。
+        task_type: 用来验证下发的瞬时任务类型。
+        params: 该任务的参数。
+        long_task: 耗时任务及其参数，用来验证停止执行中的任务；没有时为 None。
+        failing_task: 必然失败的任务及其参数，用来验证失败时带错误信息；没有时为 None。
+        files_task: 会产生结果文件的任务及其参数，用来验证文件下载；没有时为 None。
+
+    Returns:
+        给夹具解包用的元组。
+    """
+    return (package_dir, {}, task_type, params, long_task, failing_task, files_task)
+
+
+# 设备包目录、用来验证下发的任务类型与参数，以及可选的耗时任务、失败任务、文件任务
 TARGETS = [
-    pytest.param((TEMPLATE_DIR, {}, "measure", {"sample": "S-1"}), id="template"),
     pytest.param(
-        (
+        _target(
+            TEMPLATE_DIR,
+            "measure",
+            {"sample": "S-1"},
+            long_task=("long_run", {"seconds": 5}),
+            failing_task=("fail", {}),
+            files_task=("export_report", {}),
+        ),
+        id="template",
+    ),
+    pytest.param(
+        _target(
             ROOT_DIR / "devices" / "raman",
-            {},
             "capture",
             {"req_id": "R-1", "capture": {"explore_time": 5}},
         ),
@@ -36,8 +71,25 @@ TARGETS = [
 
 @pytest.fixture(params=TARGETS)
 def conformance(request, tmp_path, monkeypatch):
-    """按参数装配一个模拟模式的网关，并开启令牌鉴权。"""
-    package_dir, instance_extra, task_type, params = request.param
+    """按参数装配一个模拟模式的网关，并开启令牌鉴权。
+
+    Args:
+        request: pytest 的参数化请求，param 是 _target 打包的元组。
+        tmp_path: 临时目录。
+        monkeypatch: pytest monkeypatch 夹具。
+
+    Returns:
+        带客户端、鉴权头、接口前缀与各用途任务的命名空间。
+    """
+    (
+        package_dir,
+        instance_extra,
+        task_type,
+        params,
+        long_task,
+        failing_task,
+        files_task,
+    ) = request.param
     # 加载一次，包不合法时在这里就报出来
     load_package(Path(package_dir))
     devices_dir = tmp_path / "devices"
@@ -55,12 +107,23 @@ def conformance(request, tmp_path, monkeypatch):
         prefix="/d/device-under-test/api/v1",
         task_type=task_type,
         params=params,
+        long_task=long_task,
+        failing_task=failing_task,
+        files_task=files_task,
     )
     app.state.manager.shutdown(wait_seconds=0)
 
 
 def _create(conformance, **extra):
-    """按目标登记的任务类型下发一个任务，返回响应。"""
+    """按目标登记的任务类型下发一个任务，返回响应。
+
+    Args:
+        conformance: 夹具装配的命名空间。
+        **extra: 追加到下发请求体的字段，如 client_task_id、auto_start。
+
+    Returns:
+        下发接口的响应。
+    """
     payload = {
         "task_type": conformance.task_type,
         "params": conformance.params,
@@ -73,7 +136,18 @@ def _create(conformance, **extra):
 
 
 def _wait_terminal(conformance, task_id: str) -> dict:
-    """轮询到任务进入终态。"""
+    """轮询到任务进入终态。
+
+    Args:
+        conformance: 夹具装配的命名空间。
+        task_id: 任务 ID。
+
+    Returns:
+        终态下的任务对象。
+
+    Raises:
+        AssertionError: 超时仍未进入终态。
+    """
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         response = conformance.client.get(
@@ -87,7 +161,14 @@ def _wait_terminal(conformance, task_id: str) -> dict:
 
 
 def _required_params(conformance) -> list[str]:
-    """从设备信息里读出目标任务的必填参数。"""
+    """从设备信息里读出目标任务的必填参数。
+
+    Args:
+        conformance: 夹具装配的命名空间。
+
+    Returns:
+        目标任务类型 params_schema 里的必填参数名列表。
+    """
     info = conformance.client.get(
         f"{conformance.prefix}/device/info", headers=conformance.auth
     ).json()["data"]
@@ -298,3 +379,106 @@ def test_devices_list_matches_device_info(conformance) -> None:
         f"{conformance.prefix}/device/info", headers=conformance.auth
     ).json()["data"]
     assert entry["info"] == info
+
+
+def test_created_task_waits_for_start(conformance) -> None:
+    """不自动启动的任务停在 CREATED，结果未就绪，启动后执行到完成。"""
+    task_id = _create(conformance, auto_start=False).json()["data"]["task_id"]
+
+    task = conformance.client.get(
+        f"{conformance.prefix}/tasks/{task_id}", headers=conformance.auth
+    ).json()["data"]
+    assert task["status"] == "CREATED"
+    not_ready = conformance.client.get(
+        f"{conformance.prefix}/tasks/{task_id}/results", headers=conformance.auth
+    )
+    assert not_ready.status_code == 409
+    assert not_ready.json()["code"] == 40901
+
+    started = conformance.client.post(
+        f"{conformance.prefix}/tasks/{task_id}/start", headers=conformance.auth
+    )
+    assert started.status_code == 200
+    assert started.json()["data"]["status"] == "RUNNING"
+    assert _wait_terminal(conformance, task_id)["status"] == "COMPLETED"
+
+
+def test_failed_task_carries_error(conformance) -> None:
+    """失败的任务带着设备侧的错误码与说明，结果接口能返回它的状态。"""
+    if conformance.failing_task is None:
+        pytest.skip("这个设备包没有必然失败的任务类型")
+    task_type, params = conformance.failing_task
+    payload = {"task_type": task_type, "params": params, "auto_start": True}
+    task_id = conformance.client.post(
+        f"{conformance.prefix}/tasks", json=payload, headers=conformance.auth
+    ).json()["data"]["task_id"]
+
+    task = _wait_terminal(conformance, task_id)
+
+    assert task["status"] == "FAILED"
+    assert task["error"]["code"]
+    assert task["error"]["message"]
+    assert task["result_ready"] is True
+    results = conformance.client.get(
+        f"{conformance.prefix}/tasks/{task_id}/results", headers=conformance.auth
+    )
+    assert results.status_code == 200
+    assert results.json()["data"]["status"] == "FAILED"
+
+
+def test_auto_start_enters_running_and_stop_answers_within_3s(conformance) -> None:
+    """自动启动的任务进入 RUNNING，设备显示 BUSY；停止执行中的任务 3 秒内响应，任务转为 CANCELED。"""
+    if conformance.long_task is None:
+        pytest.skip("这个设备包没有耗时任务类型")
+    task_type, params = conformance.long_task
+    payload = {"task_type": task_type, "params": params, "auto_start": True}
+    created = conformance.client.post(
+        f"{conformance.prefix}/tasks", json=payload, headers=conformance.auth
+    ).json()["data"]
+    assert created["status"] == "RUNNING"
+    device_status = conformance.client.get(
+        f"{conformance.prefix}/device/status", headers=conformance.auth
+    ).json()["data"]
+    assert device_status["status"] == "BUSY"
+    assert device_status["current_task_id"] == created["task_id"]
+
+    started = time.monotonic()
+    stopped = conformance.client.post(
+        f"{conformance.prefix}/tasks/{created['task_id']}/stop", headers=conformance.auth
+    )
+
+    assert time.monotonic() - started < 3
+    assert stopped.status_code == 200
+    assert _wait_terminal(conformance, created["task_id"])["status"] == "CANCELED"
+
+
+def test_result_files_can_be_downloaded(conformance) -> None:
+    """结果文件逐个可下载：内容非空、长度与清单一致，中文文件名也能正常返回。"""
+    if conformance.files_task is None:
+        pytest.skip("这个设备包没有结果文件")
+    task_type, params = conformance.files_task
+    payload = {"task_type": task_type, "params": params, "auto_start": True}
+    task_id = conformance.client.post(
+        f"{conformance.prefix}/tasks", json=payload, headers=conformance.auth
+    ).json()["data"]["task_id"]
+    _wait_terminal(conformance, task_id)
+    files = conformance.client.get(
+        f"{conformance.prefix}/tasks/{task_id}/files", headers=conformance.auth
+    ).json()["data"]["items"]
+    assert files
+
+    for item in files:
+        download = conformance.client.get(
+            f"{conformance.prefix}/tasks/{task_id}/files/{item['file_id']}/download",
+            headers=conformance.auth,
+        )
+        assert download.status_code == 200
+        assert download.content
+        assert len(download.content) == item["size"]
+        assert len(download.headers.get_list("content-length")) == 1
+        disposition = download.headers["content-disposition"]
+        if item["name"].isascii():
+            assert f'filename="{item["name"]}"' in disposition
+        else:
+            assert "filename*=UTF-8''" in disposition
+            assert quote(item["name"]) in disposition
