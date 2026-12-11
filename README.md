@@ -120,6 +120,7 @@ conda run -n SpecLabOS python -m mock_devices.standard_device --port 8021
 - 启动：按 `device-gateway/config/gateway.example.yaml` 准备好配置后，`cd device-gateway && conda run -n SpecLabOS python main.py`，默认监听 8030 端口。
 - 平台配置：`config.yaml` 里加 `gateway.url`、`gateway.token_env`、`gateway.sync_interval_seconds`；后端启动后自动从网关发现设备。
 - 接口：每台设备一个标准入口 `/d/{device_id}/api/v1/…`；网关级 `GET /api/v1/devices` 与 `GET /api/v1/health`。
+- 界面上的按钮（如采集表单的「镜头对焦」）通过平台的 `POST /api/devices/{device_key}/tasks/run` 同步执行设备任务。
 
 编写设备包、把现有设备迁进网关的说明见 [device-gateway/README.md](device-gateway/README.md)。
 
