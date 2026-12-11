@@ -50,9 +50,9 @@ npm run dev
   - `POST /api/workflow-runs/{run_id}/data-bindings`、`DELETE /api/workflow-runs/{run_id}/data-bindings/{file_id}`
 - 其它：`GET /api/devices`、`GET /api/logs`、`POST /api/workflows`（即编即跑的旧接口，保留）
 
-## SmartAccess 模板中心
+## SmartAccess 接入
 
-SpecLabOS 提供独立的 SmartAccess 模板中心，用于接收 SmartAccess 桌面端发布的 workflow 模板，并发起远程运行任务。
+SpecLabOS 接收 SmartAccess 桌面端发布的 workflow 模板，并发起远程运行任务。SmartAccess 模板与 API 接入设备的模板一起，在前端「工作流中心 → 工作流模板」页统一管理；下发后的任务统一在「任务中心 → 任务运行」页查看。
 
 - 模板发布接口：`POST /api/smartaccess/templates/publish`
 - 设备图片上传接口：`POST /api/smartaccess/device-images`（multipart：`file` + `source_device_id`）
@@ -82,6 +82,8 @@ SmartAccess 桌面端可在设备接入页为每台设备选择展示图片，�
 - 站端模板在平台上只读查看，可「另存为云端副本」继续编辑；含画布无法表达字段的模板禁用另存。
 - 云端模板经既有的 `create_run` 下发；SmartAccess 站端会自动拉取云端模板内容到本地（`workspace/templates_cloud/`），按本机锚点校验后可直接在模板页运行，消费任务前同样有校验闸（模板过期、锚点配置缺失、锚点不匹配均拒绝并回传）。
 
+## API 接入设备的画布编排
+
 ### 设备工作流画布（API 接入设备）
 
 API 接入的设备也能用画布编排：选一台设备，把它的能力拖成一条线、配好参数，保存为带版本的工作流模板，再从模板下发运行。
@@ -90,7 +92,7 @@ API 接入的设备也能用画布编排：选一台设备，把它的能力拖�
 - 节点库按设备的能力目录生成：历史接口设备是一组「设备能力」；标准接口设备分任务、控制、查询三组，每个任务类型一个节点。两种设备都另有一个「等待」节点。
 - 节点的步骤编号就是步骤 ID（如 `step-3`），固定不变。参数值可以引用前面步骤的结果，写法是 `${step-3.task_id}`，字符串和数字输入框旁有「引用」按钮。
 - 参数里写 `{input}` 的，下发时弹窗填写。
-- 保存规则与 SmartAccess 画布相同：每次保存生成新版本，旧版本不覆盖。设备能力目录变了，模板在列表里标「待复核」，下发前会被拦下。
+- 保存规则与 SmartAccess 画布相同：每次保存生成新版本，旧版本不覆盖。设备能力目录变了，模板在列表里标「待复核」；下发前会按设备当前的能力目录复核，模板引用的能力已失效时会被拦下。
 - 任务节点默认等到设备任务完成再继续，可设轮询间隔、最长等待与超时后是否停止任务。
 
 ### 标准接口设备接入
@@ -99,7 +101,7 @@ API 接入的设备也能用画布编排：选一台设备，把它的能力拖�
 
 1. 复制 `backend/app/device_integrations/_standard_api_template/device.yaml` 到 `backend/app/device_integrations/<设备目录>/device.yaml`，填好 `vendor`、`category` 和实例信息。
 2. 设备的真实地址放在不入库的 `config/devices.yaml` 里（`devices.items.<设备ID>.endpoints.base_url`），令牌放在环境变量里，变量名写在 `auth_token_env`。
-3. 重启后端，设备出现在选设备窗口，平台会按 vendor 自动登记一组标准能力（`task_create`、`task_status`、`task_results` 等）。
+3. 重启后端，设备出现在选设备窗口，平台会按 vendor 自动登记一组标准能力（`task_create`、`task_status`、`task_results` 等）。同一个 `vendor` 可以对应多台设备，各台设备的 `category` 可以不同。
 
 开发自测可以用模拟标准设备（不随主服务启动）：
 

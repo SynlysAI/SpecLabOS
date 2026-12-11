@@ -117,7 +117,7 @@
 - Consumes: 无。
 - Produces: `app.services.canvas_graph.CanvasChainError(node_id: str, message: str)`，属性 `.node_id`、`.message`；`app.services.canvas_graph.chain_order(graph) -> list[node]`，`graph` 只需要有 `.nodes` 和 `.edges`，节点需要有 `.id` 和 `.type`，边需要有 `.source` 和 `.target`；起止节点的 `type` 是 `start` 和 `end`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_canvas_graph.py`：
 
@@ -185,12 +185,12 @@ def test_chain_order_rejects_cycle() -> None:
     assert "环" in exc_info.value.message
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_canvas_graph.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'app.services.canvas_graph'`
 
-- [ ] **Step 3: 新建公共模块**
+- [x] **Step 3: 新建公共模块**
 
 创建 `backend/app/services/canvas_graph.py`：
 
@@ -300,7 +300,7 @@ def chain_order(graph: CanvasGraphLike) -> list[CanvasNodeLike]:
     return order
 ```
 
-- [ ] **Step 4: 让 SmartAccess 画布服务引用公共模块**
+- [x] **Step 4: 让 SmartAccess 画布服务引用公共模块**
 
 打开 `backend/app/services/smartaccess_canvas_service.py`，删除 `class CanvasChainError` 和 `def chain_order` 两个定义（当前是第 52 到 135 行，从 `class CanvasChainError(Exception):` 到 `return order`，连同两者之间和之后的空行）。
 
@@ -312,7 +312,7 @@ from app.services.canvas_graph import CanvasChainError, chain_order  # noqa: F40
 
 这一行同时用于对外转出：别的模块仍然可以从 `app.services.smartaccess_canvas_service` 导入这两个名字。
 
-- [ ] **Step 5: 把现有测试的导入改到公共模块**
+- [x] **Step 5: 把现有测试的导入改到公共模块**
 
 打开 `backend/tests/test_smartaccess_canvas_service.py`，把导入区里的这一段：
 
@@ -337,17 +337,17 @@ from app.services.smartaccess_canvas_service import (
 )
 ```
 
-- [ ] **Step 6: 运行测试，确认通过**
+- [x] **Step 6: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_canvas_graph.py tests/test_smartaccess_canvas_service.py tests/test_smartaccess_routes.py -q`
 Expected: 全部通过，没有 failed。
 
-- [ ] **Step 7: 跑一遍全量测试**
+- [x] **Step 7: 跑一遍全量测试**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `168 passed`（原有 165 个加新增 3 个）。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/services/canvas_graph.py backend/app/services/smartaccess_canvas_service.py backend/tests/test_canvas_graph.py backend/tests/test_smartaccess_canvas_service.py
@@ -374,7 +374,7 @@ git commit -m "抽出画布共用的单链规则" -m "- SmartAccess 画布与 AP
   - `StandardApiClient` 的方法：`.config`（属性）、`.with_timeout(seconds) -> StandardApiClient`、`.get_device_info() -> dict`、`.get_device_status() -> dict`、`.create_task(payload: dict) -> dict`、`.get_task(task_id: str) -> dict`、`.task_action(action: str, task_id: str) -> dict`、`.get_task_results(task_id: str) -> dict`、`.get_task_files(task_id: str) -> dict`、`.request(method: str, path: str, *, json_body: dict | None = None) -> dict`。
   - `app.adapters.standard_api_client.API_PREFIX`，值为 `/api/v1`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_standard_api_client.py`：
 
@@ -581,12 +581,12 @@ def test_task_action_posts_to_action_path() -> None:
     assert call["json"] == {}
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_api_client.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'app.adapters.standard_api_client'`
 
-- [ ] **Step 3: 实现客户端**
+- [x] **Step 3: 实现客户端**
 
 创建 `backend/app/adapters/standard_api_client.py`：
 
@@ -832,12 +832,12 @@ class StandardApiClient:
         return dict(data) if isinstance(data, dict) else {}
 ```
 
-- [ ] **Step 4: 运行测试，确认通过**
+- [x] **Step 4: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_api_client.py -q`
 Expected: `11 passed`
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/adapters/standard_api_client.py backend/tests/test_standard_api_client.py
@@ -868,7 +868,7 @@ git commit -m "新增 SLS-PR-01 标准设备接口客户端" -m "- 拼地址、�
   - `app.adapters.standard_capabilities.standard_capability_definitions(vendor: str, category: str) -> list[DeviceCapability]`。
   - `app.devices.registry.register_capability(capability)`、`unregister_device(device_id)`、`unregister_capability(capability_key)`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_standard_api_config.py`：
 
@@ -1050,12 +1050,12 @@ def test_builtin_registry_counts_are_untouched_by_template_directory() -> None:
     assert "_standard_api_template" not in names
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_api_config.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'app.adapters.standard_api_config'`
 
-- [ ] **Step 3: 新建配置登记模块**
+- [x] **Step 3: 新建配置登记模块**
 
 创建 `backend/app/adapters/standard_api_config.py`：
 
@@ -1194,7 +1194,7 @@ def build_standard_client(
     return StandardApiClient(config)
 ```
 
-- [ ] **Step 4: 新建标准能力的通用声明**
+- [x] **Step 4: 新建标准能力的通用声明**
 
 创建 `backend/app/adapters/standard_capabilities.py`：
 
@@ -1303,7 +1303,7 @@ def standard_capability_keys(vendor: str) -> list[str]:
     return [f"{vendor}.{action}" for action in STANDARD_ACTIONS]
 ```
 
-- [ ] **Step 5: 给注册表补登记与注销函数**
+- [x] **Step 5: 给注册表补登记与注销函数**
 
 打开 `backend/app/devices/registry.py`。在 `register_device` 函数之后（`def capability(device_category: str):` 之前）加入：
 
@@ -1338,7 +1338,7 @@ def unregister_capability(capability_key: str) -> None:
     _CAPABILITY_REGISTRY.pop(capability_key, None)
 ```
 
-- [ ] **Step 6: 让设备集成加载识别标准接入**
+- [x] **Step 6: 让设备集成加载识别标准接入**
 
 打开 `backend/app/device_integrations/__init__.py`。把文件开头到 `_INTEGRATION_ROOT` 那一行为止的 import 区改成：
 
@@ -1435,7 +1435,7 @@ def _load_integration_config(integration_dir: Path) -> None:
             register_capability(capability)
 ```
 
-- [ ] **Step 7: 放一份不会被加载的模板**
+- [x] **Step 7: 放一份不会被加载的模板**
 
 创建 `backend/app/device_integrations/_standard_api_template/device.yaml`：
 
@@ -1462,17 +1462,17 @@ instances:
     status_timeout_seconds: 5            # 设备状态查询超时（秒）
 ```
 
-- [ ] **Step 8: 运行测试，确认通过**
+- [x] **Step 8: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_api_config.py tests/test_device_registry.py -q`
 Expected: 全部通过。`test_device_registry.py` 里的数量断言仍是 12、42、50。
 
-- [ ] **Step 9: 跑一遍全量测试**
+- [x] **Step 9: 跑一遍全量测试**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `185 passed`（179 加新增 6 个）。
 
-- [ ] **Step 10: 提交**
+- [x] **Step 10: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/adapters/standard_api_config.py backend/app/adapters/standard_capabilities.py backend/app/devices/registry.py backend/app/device_integrations/__init__.py backend/app/device_integrations/_standard_api_template/device.yaml backend/tests/test_standard_api_config.py
@@ -1501,7 +1501,7 @@ git commit -m "设备集成支持按标准接口配置接入" -m "- adapter_type
   - "下发任务"成功时返回的 data：`{"task_id", "status", "progress", "result"?}`；不等待时返回 `{"task_id", "status", "task"}`。
   - 模块级 `_sleep`、`_clock` 两个名字，默认是 `time.sleep`、`time.monotonic`，测试时替换。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_standard_api_adapter.py`：
 
@@ -1790,12 +1790,12 @@ def test_supports_capability_recognizes_standard_actions() -> None:
     assert adapter.supports_capability("nmr.start_task") is False
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_api_adapter.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'app.adapters.standard_api_adapter'`
 
-- [ ] **Step 3: 给执行参数补上步骤 ID**
+- [x] **Step 3: 给执行参数补上步骤 ID**
 
 打开 `backend/app/domain/adapter.py`，把 `ExecutionParams` 改成：
 
@@ -1812,7 +1812,7 @@ class ExecutionParams(BaseModel):
     step_id: str = ""
 ```
 
-- [ ] **Step 4: 实现适配器**
+- [x] **Step 4: 实现适配器**
 
 创建 `backend/app/adapters/standard_api_adapter.py`：
 
@@ -2054,7 +2054,7 @@ class StandardApiAdapter(ExecutionAdapter):
         return task_id
 ```
 
-- [ ] **Step 5: 登记适配器**
+- [x] **Step 5: 登记适配器**
 
 打开 `backend/app/adapters/adapter_service.py`，在 `from app.adapters import smartaccess_adapter as _smartaccess_adapter  # noqa: F401` 的下一行加：
 
@@ -2062,12 +2062,12 @@ class StandardApiAdapter(ExecutionAdapter):
 from app.adapters import standard_api_adapter as _standard_api_adapter  # noqa: F401
 ```
 
-- [ ] **Step 6: 运行测试，确认通过**
+- [x] **Step 6: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_api_adapter.py tests/test_workflow_runner.py tests/test_device_registry.py -q`
 Expected: 全部通过，新增 13 个。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/adapters/standard_api_adapter.py backend/app/adapters/adapter_service.py backend/app/domain/adapter.py backend/tests/test_standard_api_adapter.py
@@ -2096,7 +2096,7 @@ git commit -m "新增标准接口设备适配器" -m "- 按能力键分发给 SL
   - 内置任务类型：`standard_acquire`（参数 `sample_name` 必填、`scans`、`solvent`）、`standard_clean`（参数 `cycles`）。
   - 启动命令：`cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m mock_devices.standard_device --port 8021`，可选 `--token`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_mock_standard_device.py`：
 
@@ -2306,12 +2306,12 @@ def test_adapter_runs_task_against_mock_end_to_end(client) -> None:
     assert result.data["result"]["data"]["params"]["sample_name"] == "S-9"
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_mock_standard_device.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'mock_devices'`
 
-- [ ] **Step 3: 实现模拟设备**
+- [x] **Step 3: 实现模拟设备**
 
 创建 `backend/mock_devices/__init__.py`：
 
@@ -2855,12 +2855,12 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 4: 运行测试，确认通过**
+- [x] **Step 4: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_mock_standard_device.py -q`
 Expected: `8 passed`
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/mock_devices/__init__.py backend/mock_devices/standard_device.py backend/tests/test_mock_standard_device.py
@@ -2889,7 +2889,7 @@ git commit -m "新增模拟标准接口设备" -m "- 按 SLS-PR-01 实现设备�
   - `clear_device_info_cache()`。
   - 接口 `GET /api/devices/{device_key}/catalog`，设备不存在返回 404。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_device_catalog.py`：
 
@@ -3090,12 +3090,12 @@ def test_catalog_route_rejects_unknown_device() -> None:
     assert client.get("/api/devices/no-such-device/catalog").status_code == 404
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_device_catalog.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'app.services.device_catalog_service'`
 
-- [ ] **Step 3: 实现能力目录**
+- [x] **Step 3: 实现能力目录**
 
 创建 `backend/app/services/device_catalog_service.py`：
 
@@ -3298,7 +3298,7 @@ def _normalize_task_types(raw: Any) -> list[dict]:
     return items
 ```
 
-- [ ] **Step 4: 加目录接口**
+- [x] **Step 4: 加目录接口**
 
 打开 `backend/app/api/routes/devices.py`。在 import 区 `from app.services.device_permission_service import DevicePermissionService` 的下一行加：
 
@@ -3318,12 +3318,12 @@ def get_device_catalog(device_key: str) -> dict:
     return catalog
 ```
 
-- [ ] **Step 5: 运行测试，确认通过**
+- [x] **Step 5: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_device_catalog.py tests/test_device_routes.py -q`
 Expected: 全部通过，新增 8 个。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/services/device_catalog_service.py backend/app/api/routes/devices.py backend/tests/test_device_catalog.py
@@ -3346,7 +3346,7 @@ git commit -m "新增设备能力目录" -m "- 汇总设备可用于画布的能
 - Consumes: Task 2 的 `StandardApiError`；Task 3 的 `STANDARD_ADAPTER_TYPE`、`build_standard_client`。
 - Produces: `DeviceStatusService.refresh_device` 对 `adapter_type == "standard_api"` 的设备调设备状态接口。映射：`IDLE` 对应空闲，`BUSY` 对应运行中，`MAINTENANCE` 对应维护（`maintenance_status` 置为 `maintenance`），`ERROR` 对应错误；连不上记离线；认证失败记在线但执行状态为错误。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_standard_device_status.py`：
 
@@ -3460,12 +3460,12 @@ def test_standard_device_auth_failure_is_reported(monkeypatch) -> None:
     assert "认证失败" in device.status_message
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_device_status.py -q`
 Expected: `6 failed`，都是 `device.connection_status == "online"` 或 `"offline"` 不成立：现在还没走到标准接口分支，设备被标成了 `unknown`。
 
-- [ ] **Step 3: 改设备状态服务**
+- [x] **Step 3: 改设备状态服务**
 
 打开 `backend/app/services/device_status_service.py`。在 import 区 `from app.domain.device import DeviceResource` 的下一行加：
 
@@ -3545,17 +3545,17 @@ from app.adapters.standard_api_config import STANDARD_ADAPTER_TYPE, build_standa
         return DEFAULT_STATUS_TIMEOUT_SECONDS
 ```
 
-- [ ] **Step 4: 运行测试，确认通过**
+- [x] **Step 4: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_standard_device_status.py -q`
 Expected: `6 passed`
 
-- [ ] **Step 5: 跑一遍全量测试**
+- [x] **Step 5: 跑一遍全量测试**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `220 passed`（185 加 Task 4 的 13 个、Task 5 的 8 个、Task 6 的 8 个、Task 7 的 6 个）。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/services/device_status_service.py backend/tests/test_standard_device_status.py
@@ -3587,7 +3587,7 @@ git commit -m "设备监控支持读取标准接口设备状态" -m "- 标准接
   - `WorkflowRunRecord` 多两个字段 `template_id: str = ""`、`template_version: str = ""`；`WorkflowRepository.create_run(definition, template_id="", template_version="")`。
   - `WorkflowRepository.mark_interrupted_runs_failed() -> int`。
 
-- [ ] **Step 1: 写参数引用与运行时输入的失败测试**
+- [x] **Step 1: 写参数引用与运行时输入的失败测试**
 
 创建 `backend/tests/test_step_params.py`：
 
@@ -3715,7 +3715,7 @@ def test_resolve_runtime_inputs_rejects_missing_values() -> None:
     assert "step-1.params.sample_name" in str(exc_info.value)
 ```
 
-- [ ] **Step 2: 写运行器与调度器的失败测试**
+- [x] **Step 2: 写运行器与调度器的失败测试**
 
 创建 `backend/tests/test_workflow_dispatcher.py`：
 
@@ -3909,12 +3909,12 @@ def test_wait_step_sleeps_without_device_lock(monkeypatch) -> None:
     assert adapter_service.params is None
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_step_params.py tests/test_workflow_dispatcher.py tests/test_workflow_runner.py -q`
 Expected: FAIL。`test_step_params.py` 报 `ModuleNotFoundError: No module named 'app.domain.step_params'`；另外两个文件里新增的用例失败，旧用例照常通过。
 
-- [ ] **Step 4: 新建步骤参数模块**
+- [x] **Step 4: 新建步骤参数模块**
 
 创建 `backend/app/domain/step_params.py`：
 
@@ -4180,7 +4180,7 @@ def _replace_inputs(
     return value
 ```
 
-- [ ] **Step 5: 改运行记录与仓储**
+- [x] **Step 5: 改运行记录与仓储**
 
 打开 `backend/app/domain/models.py`，把 `WorkflowRunRecord` 改成：
 
@@ -4311,7 +4311,7 @@ class WorkflowRunRecord(BaseModel):
         return len(interrupted)
 ```
 
-- [ ] **Step 6: 改运行器**
+- [x] **Step 6: 改运行器**
 
 打开 `backend/app/runners/workflow_runner.py`。在 import 区把
 
@@ -4486,7 +4486,7 @@ MAX_WAIT_SECONDS = 86400
         return StepRunStatus.SUCCESS, {"waited_seconds": wait_seconds}
 ```
 
-- [ ] **Step 7: 改调度器**
+- [x] **Step 7: 改调度器**
 
 打开 `backend/app/runners/workflow_dispatcher.py`，把 `_execute_run` 整个方法替换成：
 
@@ -4571,7 +4571,7 @@ MAX_WAIT_SECONDS = 86400
                 self._active_runs.discard(run_id)
 ```
 
-- [ ] **Step 8: 启动时清理遗留运行**
+- [x] **Step 8: 启动时清理遗留运行**
 
 打开 `backend/app/api/app_factory.py`。在 import 区把
 
@@ -4604,17 +4604,17 @@ from app.runtime import (
         get_workflow_dispatcher().start()
 ```
 
-- [ ] **Step 9: 运行测试，确认通过**
+- [x] **Step 9: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_step_params.py tests/test_workflow_dispatcher.py tests/test_workflow_runner.py tests/test_workflow_service.py tests/test_workflow_routes.py -q`
 Expected: 全部通过。
 
-- [ ] **Step 10: 跑一遍全量测试**
+- [x] **Step 10: 跑一遍全量测试**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `238 passed`（220 加本任务的 18 个）。
 
-- [ ] **Step 11: 提交**
+- [x] **Step 11: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/domain/step_params.py backend/app/domain/models.py backend/app/runners/workflow_runner.py backend/app/runners/workflow_dispatcher.py backend/app/repositories/workflow_repository.py backend/app/api/app_factory.py backend/tests/test_step_params.py backend/tests/test_workflow_dispatcher.py backend/tests/test_workflow_runner.py
@@ -4640,7 +4640,7 @@ git commit -m "工作流引擎支持参数引用、等待步骤与启动清理" 
   - `app.schemas.workflow_canvas`：`DeviceCanvasGraph`（`format` 固定 `device-canvas/v1`，`device_key`，`nodes`，`edges`）、`DeviceCanvasNode`（`id`、`type`、`position`、`data`）、`DeviceCanvasEdge`、`DeviceCanvasIssue`（`node_id`、`field`、`message`）、`DeviceCanvasValidationResponse`（`ok`、`issues`）、`DeviceCanvasValidateRequest`、`DeviceCanvasSaveRequest`、`WorkflowTemplateItem`、`WorkflowTemplateListResponse`、`WorkflowTemplateDetailResponse`、`WorkflowRunCreateRequest`、`WorkflowRunCreateResponse`。
   - `WorkflowTemplateRepository(database)`：`.insert(record) -> dict`（同版本已存在抛 `WorkflowTemplateVersionExists`）、`.get(template_id, template_version) -> dict | None`、`.list(keyword=None, device_key=None) -> list[dict]`、`.delete(template_id, template_version) -> bool`。返回的记录都不带 `_id`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_workflow_template_repository.py`：
 
@@ -4731,12 +4731,12 @@ def test_delete_removes_only_matching_version(fake_database) -> None:
     assert repository.get("tpl_demo", "1.1.0") is not None
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_template_repository.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'app.repositories.workflow_template_repository'`
 
-- [ ] **Step 3: 新建画布与模板的 Schema**
+- [x] **Step 3: 新建画布与模板的 Schema**
 
 创建 `backend/app/schemas/workflow_canvas.py`：
 
@@ -4866,7 +4866,7 @@ class WorkflowRunCreateResponse(BaseModel):
     status: str = "queued"
 ```
 
-- [ ] **Step 4: 新建模板仓储**
+- [x] **Step 4: 新建模板仓储**
 
 创建 `backend/app/repositories/workflow_template_repository.py`：
 
@@ -4998,12 +4998,12 @@ class WorkflowTemplateRepository:
         return item
 ```
 
-- [ ] **Step 5: 运行测试，确认通过**
+- [x] **Step 5: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_template_repository.py -q`
 Expected: `4 passed`
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/schemas/workflow_canvas.py backend/app/repositories/workflow_template_repository.py backend/tests/test_workflow_template_repository.py
@@ -5030,7 +5030,7 @@ git commit -m "新增工作流模板仓储与画布 Schema" -m "- 画布格式 d
   - `get_template` 与 `save` 返回的记录多两个字段：`runtime_input_keys`（运行时输入的键列表）、`stale`。
   - 依赖 `jsonschema==4.26.0`。
 
-- [ ] **Step 1: 安装依赖并写进依赖清单**
+- [x] **Step 1: 安装依赖并写进依赖清单**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pip install jsonschema==4.26.0`
 Expected: 最后一行是 `Successfully installed jsonschema-4.26.0 ...`（可能连带安装它依赖的 `attrs`、`jsonschema-specifications`、`referencing`、`rpds-py`）。
@@ -5041,7 +5041,7 @@ Expected: 最后一行是 `Successfully installed jsonschema-4.26.0 ...`（可�
 jsonschema==4.26.0
 ```
 
-- [ ] **Step 2: 写失败的测试**
+- [x] **Step 2: 写失败的测试**
 
 创建 `backend/tests/test_workflow_canvas_service.py`：
 
@@ -5527,12 +5527,12 @@ def test_list_and_delete_templates(fake_database) -> None:
     assert service.get_template("tpl_demo", "1.0.0") is None
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_canvas_service.py -q`
 Expected: FAIL，错误是 `ModuleNotFoundError: No module named 'app.services.workflow_canvas_service'`
 
-- [ ] **Step 4: 新建模板标识规则**
+- [x] **Step 4: 新建模板标识规则**
 
 创建 `backend/app/services/template_identity.py`：
 
@@ -5587,7 +5587,7 @@ def next_version(version: str) -> str:
     return f"{version}.1"
 ```
 
-- [ ] **Step 5: 实现画布服务**
+- [x] **Step 5: 实现画布服务**
 
 创建 `backend/app/services/workflow_canvas_service.py`：
 
@@ -6183,12 +6183,12 @@ def _now_text() -> str:
     return datetime.now(timezone.utc).isoformat()
 ```
 
-- [ ] **Step 6: 运行测试，确认通过**
+- [x] **Step 6: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_canvas_service.py -q`
 Expected: `26 passed`
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/requirements.txt backend/app/services/template_identity.py backend/app/services/workflow_canvas_service.py backend/tests/test_workflow_canvas_service.py
@@ -6221,7 +6221,7 @@ git commit -m "新增 API 设备画布的校验、转换与保存" -m "- 单链�
   - `WorkflowService.submit_definition(payload, template_id="", template_version="")`、`WorkflowService.create_run_from_template(template, runtime_inputs, created_by="web") -> (definition, run)`。
   - `app.runtime.get_workflow_template_repository()`、`get_workflow_canvas_service()`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_workflow_template_routes.py`：
 
@@ -6571,12 +6571,12 @@ def test_create_run_blocks_template_whose_capabilities_changed(
     assert "设备能力已变化" in response.json()["detail"]["message"]
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_template_routes.py -q`
 Expected: FAIL，收集阶段就报 `ImportError: cannot import name 'workflow_canvas'`，因为路由模块还没有。
 
-- [ ] **Step 3: 重写工作流服务**
+- [x] **Step 3: 重写工作流服务**
 
 把 `backend/app/services/workflow_service.py` 整个文件替换成：
 
@@ -6666,7 +6666,7 @@ class WorkflowService:
         )
 ```
 
-- [ ] **Step 4: 新建画布接口**
+- [x] **Step 4: 新建画布接口**
 
 创建 `backend/app/api/routes/workflow_canvas.py`：
 
@@ -6711,7 +6711,7 @@ def save_canvas(
     return WorkflowTemplateDetailResponse.model_validate(record)
 ```
 
-- [ ] **Step 5: 新建统一模板接口**
+- [x] **Step 5: 新建统一模板接口**
 
 创建 `backend/app/api/routes/workflow_templates.py`：
 
@@ -6845,7 +6845,7 @@ def _present_smartaccess_template(item: dict) -> dict:
     }
 ```
 
-- [ ] **Step 6: 给工作流接口加创建运行，并给列表补模板字段**
+- [x] **Step 6: 给工作流接口加创建运行，并给列表补模板字段**
 
 打开 `backend/app/api/routes/workflows.py`，做三处修改。
 
@@ -6932,7 +6932,7 @@ def create_workflow_run(
                     "template_version": item.get("template_version") or "",
 ```
 
-- [ ] **Step 7: 给运行列表项补字段**
+- [x] **Step 7: 给运行列表项补字段**
 
 打开 `backend/app/schemas/workflow.py`，把 `WorkflowRunItem` 改成：
 
@@ -6954,7 +6954,7 @@ class WorkflowRunItem(BaseModel):
     template_version: str = ""
 ```
 
-- [ ] **Step 8: 让 SmartAccess 运行列表也带模板字段**
+- [x] **Step 8: 让 SmartAccess 运行列表也带模板字段**
 
 打开 `backend/app/services/smartaccess_service.py`，在 `list_runs` 返回的字典里，把
 
@@ -6974,7 +6974,7 @@ class WorkflowRunItem(BaseModel):
             }
 ```
 
-- [ ] **Step 9: 装配新服务**
+- [x] **Step 9: 装配新服务**
 
 打开 `backend/app/runtime.py`。在 import 区把
 
@@ -7010,7 +7010,7 @@ def get_workflow_canvas_service() -> WorkflowCanvasService:
     return WorkflowCanvasService(get_workflow_template_repository())
 ```
 
-- [ ] **Step 10: 挂载路由**
+- [x] **Step 10: 挂载路由**
 
 打开 `backend/app/api/app_factory.py`。在 import 区把
 
@@ -7055,12 +7055,12 @@ from app.api.routes import (
     application.include_router(workflow_templates.router)
 ```
 
-- [ ] **Step 11: 运行测试，确认通过**
+- [x] **Step 11: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_template_routes.py tests/test_workflow_routes.py tests/test_workflow_service.py tests/test_smartaccess_routes.py -q`
 Expected: 全部通过，新增 10 个。
 
-- [ ] **Step 12: 提交**
+- [x] **Step 12: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/api/routes/workflow_canvas.py backend/app/api/routes/workflow_templates.py backend/app/api/routes/workflows.py backend/app/api/app_factory.py backend/app/schemas/workflow.py backend/app/services/workflow_service.py backend/app/services/smartaccess_service.py backend/app/runtime.py backend/tests/test_workflow_template_routes.py
@@ -7092,7 +7092,7 @@ git commit -m "新增画布校验保存、统一模板列表与基于模板下�
   - `GET /api/workflow-runs/{run_id}` 对 API 运行也返回 `events`、`data_files`、`data_suggestions`。
   - `POST /api/workflow-runs/{run_id}/data-bindings`（请求体 `{"file_id": "…"}`）与 `DELETE /api/workflow-runs/{run_id}/data-bindings/{file_id}`，两种运行通用。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `backend/tests/test_workflow_run_detail.py`：
 
@@ -7330,12 +7330,12 @@ def test_data_binding_routes_work_for_api_runs(fake_database, monkeypatch) -> No
     assert unbound.json()["bound"] is False
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_run_detail.py -q`
 Expected: FAIL，收集阶段就报 `ModuleNotFoundError: No module named 'app.services.workflow_run_service'`。
 
-- [ ] **Step 3: 让事件仓储可以传入数据库**
+- [x] **Step 3: 让事件仓储可以传入数据库**
 
 打开 `backend/app/repositories/event_repository.py`，把 `__init__` 改成：
 
@@ -7351,7 +7351,7 @@ Expected: FAIL，收集阶段就报 `ModuleNotFoundError: No module named 'app.s
         self._collection.create_index([("device_id", 1), ("timestamp", -1)])
 ```
 
-- [ ] **Step 4: 新建运行详情服务**
+- [x] **Step 4: 新建运行详情服务**
 
 创建 `backend/app/services/workflow_run_service.py`：
 
@@ -7584,7 +7584,7 @@ def _binding_window(run_record: dict) -> tuple[str, str]:
     )
 ```
 
-- [ ] **Step 5: 给运行接口加详情扩展与数据绑定**
+- [x] **Step 5: 给运行接口加详情扩展与数据绑定**
 
 打开 `backend/app/api/routes/workflows.py`。
 
@@ -7700,7 +7700,7 @@ def unbind_run_data_file(
     return get_workflow_run_service().unbind_data_file(run_id, file_id)
 ```
 
-- [ ] **Step 6: 装配运行详情服务**
+- [x] **Step 6: 装配运行详情服务**
 
 打开 `backend/app/runtime.py`。在 `from app.services.workflow_canvas_service import WorkflowCanvasService` 的下一行加：
 
@@ -7722,17 +7722,17 @@ def get_workflow_run_service() -> WorkflowRunService:
     )
 ```
 
-- [ ] **Step 7: 运行测试，确认通过**
+- [x] **Step 7: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest tests/test_workflow_run_detail.py tests/test_workflow_template_routes.py tests/test_smartaccess_routes.py tests/test_smartaccess_service.py -q`
 Expected: 全部通过，新增 6 个。
 
-- [ ] **Step 8: 跑一遍全量测试**
+- [x] **Step 8: 跑一遍全量测试**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `284 passed`（268 加 Task 11 的 10 个、Task 12 的 6 个）。
 
-- [ ] **Step 9: 提交**
+- [x] **Step 9: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add backend/app/repositories/event_repository.py backend/app/services/workflow_run_service.py backend/app/api/routes/workflows.py backend/app/schemas/workflow.py backend/app/runtime.py backend/tests/test_workflow_run_detail.py
@@ -7779,13 +7779,13 @@ git commit -m "运行详情对 API 任务也提供事件与数据结果" -m "- �
   - `DevicePicker` 的 props：`open`、`onCancel`、`onConfirm(candidate)`、`kinds`（`["smartaccess", "api"]` 的子集）、`description`。`candidate` 形如 `{ kind, key, device_id, name, image_url, node_id, anchors_revision }`。
   - `icons.jsx`：`NodeIcon` 与 `registerIcons({ name: Component })`。
 
-- [ ] **Step 1: 搬样式文件**
+- [x] **Step 1: 搬样式文件**
 
 ```bash
 cd E:/github_project/SpecLabOS && mkdir -p frontend/src/components/canvasKit && git mv frontend/src/styles/smartaccess-canvas.css frontend/src/components/canvasKit/canvas-kit.css
 ```
 
-- [ ] **Step 2: 新建单链规则**
+- [x] **Step 2: 新建单链规则**
 
 创建 `frontend/src/components/canvasKit/graphRules.js`：
 
@@ -8206,7 +8206,7 @@ export function graphToFlow(graph, { isActionType, prepareData } = {}) {
 }
 ```
 
-- [ ] **Step 3: 新建上下文与图标**
+- [x] **Step 3: 新建上下文与图标**
 
 创建 `frontend/src/components/canvasKit/canvasContext.js`：
 
@@ -8290,7 +8290,7 @@ export default function NodeIcon({ name, size = 14 }) {
 }
 ```
 
-- [ ] **Step 4: 新建通用节点卡片**
+- [x] **Step 4: 新建通用节点卡片**
 
 创建 `frontend/src/components/canvasKit/CanvasNode.jsx`：
 
@@ -8414,7 +8414,7 @@ export default function CanvasNode({ id, type, data, selected }) {
 }
 ```
 
-- [ ] **Step 5: 新建通用编辑器**
+- [x] **Step 5: 新建通用编辑器**
 
 创建 `frontend/src/components/canvasKit/CanvasEditor.jsx`：
 
@@ -8743,7 +8743,7 @@ const CanvasEditor = forwardRef(function CanvasEditor(props, ref) {
 export default CanvasEditor;
 ```
 
-- [ ] **Step 6: 新建节点库面板与页面外壳**
+- [x] **Step 6: 新建节点库面板与页面外壳**
 
 创建 `frontend/src/components/canvasKit/NodePalette.jsx`：
 
@@ -8896,7 +8896,7 @@ export default function CanvasShell({
 }
 ```
 
-- [ ] **Step 7: 新建保存弹窗与选设备窗口**
+- [x] **Step 7: 新建保存弹窗与选设备窗口**
 
 创建 `frontend/src/components/canvasKit/SaveTemplateDialog.jsx`：
 
@@ -9240,7 +9240,7 @@ export default function DevicePicker({
 }
 ```
 
-- [ ] **Step 8: 把 SmartAccess 画布的模型改成引用内核**
+- [x] **Step 8: 把 SmartAccess 画布的模型改成引用内核**
 
 把 `frontend/src/components/smartaccessCanvas/canvasModel.js` 整个文件替换成：
 
@@ -9643,7 +9643,7 @@ function stepToNodeData(step) {
 }
 ```
 
-- [ ] **Step 9: 登记SmartAccess 画布的节点**
+- [x] **Step 9: 登记SmartAccess 画布的节点**
 
 创建 `frontend/src/components/smartaccessCanvas/saCanvasRegistry.js`：
 
@@ -9733,7 +9733,7 @@ export function buildSaModel(deviceId) {
 }
 ```
 
-- [ ] **Step 10: 改 SmartAccess 节点表单的上下文导入**
+- [x] **Step 10: 改 SmartAccess 节点表单的上下文导入**
 
 打开 `frontend/src/components/smartaccessCanvas/StepNodeForm.jsx`，把
 
@@ -9747,13 +9747,13 @@ import { useCanvasActions } from "./canvasContext";
 import { useCanvasActions } from "../canvasKit/canvasContext";
 ```
 
-- [ ] **Step 11: 删除搬进内核的文件**
+- [x] **Step 11: 删除搬进内核的文件**
 
 ```bash
 cd E:/github_project/SpecLabOS && git rm -q frontend/src/components/smartaccessCanvas/CanvasEditor.jsx frontend/src/components/smartaccessCanvas/StepNode.jsx frontend/src/components/smartaccessCanvas/NodePalette.jsx frontend/src/components/smartaccessCanvas/SaveTemplateDialog.jsx frontend/src/components/smartaccessCanvas/DevicePicker.jsx frontend/src/components/smartaccessCanvas/canvasContext.js frontend/src/components/smartaccessCanvas/nodeIcons.jsx
 ```
 
-- [ ] **Step 12: 重写 SmartAccess 画布页**
+- [x] **Step 12: 重写 SmartAccess 画布页**
 
 把 `frontend/src/pages/SmartAccessCanvasPage.jsx` 整个文件替换成：
 
@@ -10230,12 +10230,12 @@ export default function SmartAccessCanvasPage() {
 
 两个弹窗组件放在画布旁边即可，它们由 antd 渲染到页面顶层，不受外壳布局影响。
 
-- [ ] **Step 13: 构建检查**
+- [x] **Step 13: 构建检查**
 
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`，也没有报找不到模块。
 
-- [ ] **Step 14: 提交**
+- [x] **Step 14: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add frontend/src/components/canvasKit frontend/src/components/smartaccessCanvas frontend/src/pages/SmartAccessCanvasPage.jsx frontend/src/styles
@@ -10266,7 +10266,7 @@ git commit -m "抽出通用画布内核，SmartAccess 画布改用内核" -m "- 
   - `SchemaFields`：props `schema`、`value`、`onChange(path, value)`、`disabled`、`references`、`overrides`、`depth`。同时导出 `JsonField`（props `value`、`onChange`、`disabled`、`placeholder`、`rows`）与 `Field`（props `label`、`required`、`description`、`children`）。
   - `ReferenceInput`：props `kind`（`text` 或 `number`）、`value`、`onChange`、`disabled`、`references`、`min`、`max`、`placeholder`。`references` 每项形如 `{ stepId, title, insert }`。
 
-- [ ] **Step 1: 新建接口层**
+- [x] **Step 1: 新建接口层**
 
 创建 `frontend/src/services/deviceCanvasApi.js`：
 
@@ -10383,7 +10383,7 @@ export async function deleteWorkflowTemplate(templateId, templateVersion) {
 }
 ```
 
-- [ ] **Step 2: 给工作流接口层补三个函数**
+- [x] **Step 2: 给工作流接口层补三个函数**
 
 在 `frontend/src/services/workflowApi.js` 的文件末尾追加：
 
@@ -10446,7 +10446,7 @@ export async function unbindRunDataFile(runId, fileId) {
 }
 ```
 
-- [ ] **Step 3: 新建参数路径工具**
+- [x] **Step 3: 新建参数路径工具**
 
 创建 `frontend/src/components/deviceCanvas/valueUtils.js`：
 
@@ -10531,7 +10531,7 @@ function omitPath(target, tokens) {
 }
 ```
 
-- [ ] **Step 4: 新建可插入引用的输入框**
+- [x] **Step 4: 新建可插入引用的输入框**
 
 创建 `frontend/src/components/deviceCanvas/ReferenceInput.jsx`：
 
@@ -10628,7 +10628,7 @@ export default function ReferenceInput({
 }
 ```
 
-- [ ] **Step 5: 新建按参数定义渲染的表单**
+- [x] **Step 5: 新建按参数定义渲染的表单**
 
 创建 `frontend/src/components/deviceCanvas/SchemaFields.jsx`：
 
@@ -10933,7 +10933,7 @@ export default function SchemaFields({
 }
 ```
 
-- [ ] **Step 6: 新建样式**
+- [x] **Step 6: 新建样式**
 
 创建 `frontend/src/components/deviceCanvas/device-canvas.css`：
 
@@ -10980,12 +10980,12 @@ export default function SchemaFields({
 }
 ```
 
-- [ ] **Step 7: 构建检查**
+- [x] **Step 7: 构建检查**
 
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add frontend/src/services/deviceCanvasApi.js frontend/src/services/workflowTemplateApi.js frontend/src/services/workflowApi.js frontend/src/components/deviceCanvas
@@ -11015,7 +11015,7 @@ git commit -m "新增画布与模板接口层、按参数定义渲染的表单" 
   - `deviceCanvasRegistry.js`：`DEVICE_NODE_TYPES`、`buildDeviceNodeMeta(catalog)`。
   - 路由 `/device-canvas/:templateId/:version?/:mode?`，`templateId` 为 `new` 表示新建，可带 `?device_key=` 预选设备。
 
-- [ ] **Step 1: 新建节点库定义**
+- [x] **Step 1: 新建节点库定义**
 
 创建 `frontend/src/components/deviceCanvas/deviceCanvasNodes.js`：
 
@@ -11342,7 +11342,7 @@ export function createCapabilitySummarizer(catalog) {
 }
 ```
 
-- [ ] **Step 2: 新建画布模型**
+- [x] **Step 2: 新建画布模型**
 
 创建 `frontend/src/components/deviceCanvas/deviceCanvasModel.js`：
 
@@ -11527,7 +11527,7 @@ export function localValidate(nodes, edges, catalog) {
 }
 ```
 
-- [ ] **Step 3: 新建能力节点表单**
+- [x] **Step 3: 新建能力节点表单**
 
 创建 `frontend/src/components/deviceCanvas/CapabilityNodeForm.jsx`：
 
@@ -11783,7 +11783,7 @@ export default function CapabilityNodeForm({
 }
 ```
 
-- [ ] **Step 4: 新建 Raman 采集专用表单**
+- [x] **Step 4: 新建 Raman 采集专用表单**
 
 创建 `frontend/src/components/deviceCanvas/RamanCaptureField.jsx`：
 
@@ -11927,7 +11927,7 @@ export default function RamanCaptureField({ value, onChange, disabled = false })
 }
 ```
 
-- [ ] **Step 5: 登记 API 设备画布的节点**
+- [x] **Step 5: 登记 API 设备画布的节点**
 
 创建 `frontend/src/components/deviceCanvas/deviceCanvasRegistry.js`：
 
@@ -11976,7 +11976,7 @@ export function buildDeviceNodeMeta(catalog) {
 }
 ```
 
-- [ ] **Step 6: 新建画布页**
+- [x] **Step 6: 新建画布页**
 
 创建 `frontend/src/pages/DeviceCanvasPage.jsx`：
 
@@ -12388,7 +12388,7 @@ export default function DeviceCanvasPage() {
   }, [isCreating, presetDeviceKey, navigate]);
 ```
 
-- [ ] **Step 7: 加路由**
+- [x] **Step 7: 加路由**
 
 Task 18 会把 `router.jsx` 整个重写并带上这条路由；这里先加一次，是为了让画布页在 Task 18 之前就能打开。打开 `frontend/src/router.jsx`，在 `const SmartAccessCanvasPage = lazy(() => import("./pages/SmartAccessCanvasPage"));` 的下一行加：
 
@@ -12407,12 +12407,12 @@ const DeviceCanvasPage = lazy(() => import("./pages/DeviceCanvasPage"));
   },
 ```
 
-- [ ] **Step 8: 构建检查**
+- [x] **Step 8: 构建检查**
 
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`。
 
-- [ ] **Step 9: 提交**
+- [x] **Step 9: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add frontend/src/components/deviceCanvas frontend/src/pages/DeviceCanvasPage.jsx frontend/src/router.jsx
@@ -12431,7 +12431,7 @@ git commit -m "新增 API 设备画布" -m "- 节点库按设备能力目录生�
 - Consumes: Task 14 的 `fetchWorkflowTemplates`、`fetchWorkflowTemplateDetail`、`deleteWorkflowTemplate`、`createWorkflowRun`；Task 13 的 `DevicePicker`；现有的 `createSmartAccessRun`、`deleteSmartAccessTemplate`、`fetchSmartAccessTemplateDetail`。
 - Produces: 默认导出的 `WorkflowTemplatesPage`，路由 `/workflows/templates`（Task 18 挂上）。
 
-- [ ] **Step 1: 新建页面**
+- [x] **Step 1: 新建页面**
 
 创建 `frontend/src/pages/WorkflowTemplatesPage.jsx`：
 
@@ -13202,12 +13202,12 @@ export default function WorkflowTemplatesPage() {
 }
 ```
 
-- [ ] **Step 2: 构建检查**
+- [x] **Step 2: 构建检查**
 
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`。这个页面此时还没有挂路由，不影响构建。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add frontend/src/pages/WorkflowTemplatesPage.jsx
@@ -13228,7 +13228,7 @@ git commit -m "新增统一的工作流模板列表页" -m "- API 接入与 Smar
 - Consumes: Task 14 的 `bindRunDataFile`、`unbindRunDataFile`；现有的 `fetchWorkflowRuns`、`fetchWorkflowRunDetail`。
 - Produces: 两个页面的默认导出不变，Task 18 把它们挂到 `/tasks/runs` 和 `/runs/:runId`。
 
-- [ ] **Step 1: 重写任务运行列表页**
+- [x] **Step 1: 重写任务运行列表页**
 
 把 `frontend/src/pages/WorkflowRunsPage.jsx` 整个文件替换成：
 
@@ -13415,7 +13415,7 @@ export default function WorkflowRunsPage() {
 }
 ```
 
-- [ ] **Step 2: 重写运行详情页**
+- [x] **Step 2: 重写运行详情页**
 
 把 `frontend/src/pages/WorkflowRunDetailPage.jsx` 整个文件替换成：
 
@@ -13967,12 +13967,12 @@ export default function WorkflowRunDetailPage() {
 }
 ```
 
-- [ ] **Step 3: 构建检查**
+- [x] **Step 3: 构建检查**
 
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add frontend/src/pages/WorkflowRunsPage.jsx frontend/src/pages/WorkflowRunDetailPage.jsx
@@ -13993,7 +13993,7 @@ git commit -m "任务运行列表与运行详情对两种接入方式统一" -m 
 - Delete: `frontend/src/pages/WorkflowCenterPage.jsx`、`WorkflowBuilderPage.jsx`、`SmartAccessTemplatesPage.jsx`、`SmartAccessRunsPage.jsx`、`frontend/src/components/WorkflowStepForm.jsx`、`WorkflowStepList.jsx`
 - Modify: `README.md`
 
-- [ ] **Step 1: 重写任务中心页**
+- [x] **Step 1: 重写任务中心页**
 
 把 `frontend/src/pages/TaskCenterPage.jsx` 整个文件替换成：
 
@@ -14058,7 +14058,7 @@ export default function TaskCenterPage() {
 }
 ```
 
-- [ ] **Step 2: 清掉即编即跑的接口函数**
+- [x] **Step 2: 清掉即编即跑的接口函数**
 
 把 `frontend/src/services/workflowApi.js` 整个文件替换成：
 
@@ -14156,7 +14156,7 @@ export async function unbindRunDataFile(runId, fileId) {
 }
 ```
 
-- [ ] **Step 3: 重写路由**
+- [x] **Step 3: 重写路由**
 
 把 `frontend/src/router.jsx` 整个文件替换成：
 
@@ -14396,7 +14396,7 @@ export const router = createBrowserRouter([
 ]);
 ```
 
-- [ ] **Step 4: 改侧边栏菜单**
+- [x] **Step 4: 改侧边栏菜单**
 
 打开 `frontend/src/layout/AppSidebar.jsx`。把从 `const BASE_MENU_ITEMS = [` 到它对应的 `];`（`const ADMIN_MENU_ITEMS` 之前）整段替换成：
 
@@ -14455,7 +14455,7 @@ const BASE_MENU_ITEMS = [
 ];
 ```
 
-- [ ] **Step 5: 改顶栏的说明文字**
+- [x] **Step 5: 改顶栏的说明文字**
 
 打开 `frontend/src/layout/AppHeader.jsx`。把这三项：
 
@@ -14517,18 +14517,18 @@ const BASE_MENU_ITEMS = [
   },
 ```
 
-- [ ] **Step 6: 删除被取代的页面与组件**
+- [x] **Step 6: 删除被取代的页面与组件**
 
 ```bash
 cd E:/github_project/SpecLabOS && git rm -q frontend/src/pages/WorkflowCenterPage.jsx frontend/src/pages/WorkflowBuilderPage.jsx frontend/src/pages/SmartAccessTemplatesPage.jsx frontend/src/pages/SmartAccessRunsPage.jsx frontend/src/components/WorkflowStepForm.jsx frontend/src/components/WorkflowStepList.jsx
 ```
 
-- [ ] **Step 7: 构建检查**
+- [x] **Step 7: 构建检查**
 
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`。如果报 `Could not resolve` 类的错误，说明还有地方引用了被删掉的文件，按报错里列出的文件清掉引用。
 
-- [ ] **Step 8: 更新 README**
+- [x] **Step 8: 更新 README**
 
 打开 `README.md`。
 
@@ -14607,7 +14607,7 @@ SmartAccess 模板页新增「新建」入口，进入全屏画板用拖拽方�
 
 改完后在 README 里搜索「本地编排」「编排任务」「SmartAccess 任务」，确认已经没有指代页面入口的句子。
 
-- [ ] **Step 9: 最终检查**
+- [x] **Step 9: 最终检查**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `284 passed`
@@ -14615,7 +14615,7 @@ Expected: `284 passed`
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`。
 
-- [ ] **Step 10: 提交**
+- [x] **Step 10: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS && git add frontend/src/pages frontend/src/components frontend/src/services/workflowApi.js frontend/src/router.jsx frontend/src/layout README.md
