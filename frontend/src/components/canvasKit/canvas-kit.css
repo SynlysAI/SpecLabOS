@@ -1,10 +1,16 @@
-/* SmartAccess 画板：全屏画布编辑器的样式。 */
+/* 画布内核的样式：两种画布页共用，选设备窗口还会在模板列表页里用到。
+   由内核各组件自行引入，用到内核组件的页面不必再引入。 */
 
-.sa-canvas-page {
+/* 选设备弹窗挂在 body 下，拿不到画布页外壳上的变量，要跟着外壳一起定义 */
+.sa-canvas-page,
+.sa-canvas-picker-modal {
   --sa-canvas-primary: #1f5eff;
   --sa-canvas-border: #dce1e8;
   --sa-canvas-muted: #667085;
   --sa-canvas-mono: Consolas, "SF Mono", "Courier New", monospace;
+}
+
+.sa-canvas-page {
   position: fixed;
   inset: 0;
   z-index: 100;

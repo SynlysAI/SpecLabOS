@@ -1,5 +1,6 @@
 import React from "react";
 import NodeIcon from "./icons";
+import "./canvas-kit.css";
 
 /**
  * 画布左侧的节点库，按分组渲染；点击或拖入画布添加。

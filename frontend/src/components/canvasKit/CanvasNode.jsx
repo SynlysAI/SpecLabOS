@@ -3,6 +3,7 @@ import { Handle, Position } from "@xyflow/react";
 import { CloseOutlined } from "@ant-design/icons";
 import NodeIcon from "./icons";
 import { useCanvasActions } from "./canvasContext";
+import "./canvas-kit.css";
 
 const DEFAULT_META = { label: "", kind: "action", color: "#0d4f8c" };
 

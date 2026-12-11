@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Form, Input, Modal } from "antd";
+import "./canvas-kit.css";
 
 const TEMPLATE_ID_PATTERN = /^[\p{L}\p{N}_\-]{2,64}$/u;
 const TEMPLATE_VERSION_PATTERN = /^(?!\.\.?$)[A-Za-z0-9_.\-]{1,32}$/;

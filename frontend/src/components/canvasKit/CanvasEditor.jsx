@@ -22,6 +22,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { CanvasActionsContext } from "./canvasContext";
 import { LAYOUT_GAP, LAYOUT_Y, NODE_MIME } from "./graphRules";
+import "./canvas-kit.css";
 
 /** 连线：平滑曲线加流动虚线和箭头。 */
 const DEFAULT_EDGE_OPTIONS = {

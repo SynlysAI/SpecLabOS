@@ -3,6 +3,8 @@ import { Modal, Spin, Tag, Typography, message } from "antd";
 import { PictureOutlined } from "@ant-design/icons";
 import { fetchSmartAccessDevices } from "../../services/smartaccessCanvasApi";
 import { fetchDevices, resolveDeviceImageUrl } from "../../services/deviceApi";
+// 样式随组件走：模板列表页不是画布页，也要用这个选设备窗口
+import "./canvas-kit.css";
 
 /**
  * 新建工作流的第一步：选设备。SmartAccess 接入和 API 接入的设备都能选，按接入方式分组。
@@ -175,6 +177,7 @@ export default function DevicePicker({
   return (
     <Modal
       title="选择设备"
+      rootClassName="sa-canvas-picker-modal"
       open={open}
       onCancel={onCancel}
       okText="开始编排"

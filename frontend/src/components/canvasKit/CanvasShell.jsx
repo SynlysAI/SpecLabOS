@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, Space } from "antd";
 import { ArrowLeftOutlined, CheckCircleFilled, ExclamationCircleOutlined } from "@ant-design/icons";
+import "./canvas-kit.css";
 
 /**
  * 画布页外壳：标题条、工具栏、主体（节点库加画布）与底部校验条。

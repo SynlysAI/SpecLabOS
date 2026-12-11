@@ -27,7 +27,6 @@ import {
   saveSmartAccessCanvasTemplate,
   validateSmartAccessCanvas,
 } from "../services/smartaccessCanvasApi";
-import "../components/canvasKit/canvas-kit.css";
 
 const TEMPLATES_ROUTE = "/workflows/templates";
 

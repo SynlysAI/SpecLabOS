@@ -21,7 +21,7 @@ import {
   validateDeviceCanvas,
 } from "../services/deviceCanvasApi";
 import { fetchWorkflowTemplateDetail } from "../services/workflowTemplateApi";
-import "../components/canvasKit/canvas-kit.css";
+// 内核样式随内核组件引入，先于本页的样式
 import "../components/deviceCanvas/device-canvas.css";
 
 const TEMPLATES_ROUTE = "/workflows/templates";
