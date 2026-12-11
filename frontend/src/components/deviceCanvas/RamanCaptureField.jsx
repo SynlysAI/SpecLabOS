@@ -149,7 +149,9 @@ export default function RamanCaptureField({ value, onChange, disabled = false })
         {focusResult ? (
           <Alert
             type={focusResult.code === 0 ? "success" : "error"}
-            message={focusResult.msg}
+            message={
+              focusResult.msg || (focusResult.code === 0 ? "对焦完成" : "对焦失败")
+            }
             showIcon
           />
         ) : null}
