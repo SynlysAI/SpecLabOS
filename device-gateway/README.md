@@ -83,7 +83,7 @@ devices/<包名>/
   tests/          包内测试
 ```
 
-1. 复制 `devices/_template/`，改目录名。
+1. 复制 `devices/_template/`，改目录名。模板里没有 `tests/` 目录，自己建一个，可以参考 `devices/raman/tests/`。
 2. 在 `device.yaml` 里声明类型。`vendor` 是平台能力键的前缀（如 `demo.task_create`）：
 
    ```yaml
@@ -128,10 +128,20 @@ devices/<包名>/
 
 4. 写模拟实现和测试。测试不连硬件，需要验证厂商调用时用假的 HTTP 服务（参考 `devices/raman/tests/`）。
 
-设备包的写法是否合规由标准一致性测试把关。在 `tests/test_conformance.py` 的 `TARGETS` 里为你的设备包登记一行（包目录、实例配置、一个用来验证下发的任务类型和参数）：
+设备包的写法是否合规由标准一致性测试把关。在 `tests/test_conformance.py` 的 `TARGETS` 里为你的设备包登记一行：用该文件里的 `_target` 打包，依次是包目录、一个用来验证下发的任务类型和它的参数；设备包如果有耗时任务、必然失败的任务、会产生结果文件的任务，也一并登记，没有的留空，对应用例会跳过：
 
 ```python
-pytest.param(ROOT_DIR / "devices" / "<包名>", {}, "<任务类型>", {<参数>}, id="<包名>"),
+pytest.param(
+    _target(
+        ROOT_DIR / "devices" / "<包名>",
+        "<任务类型>",
+        {<参数>},
+        long_task=("<耗时任务类型>", {<参数>}),
+        failing_task=("<必然失败的任务类型>", {<参数>}),
+        files_task=("<会产生结果文件的任务类型>", {<参数>}),
+    ),
+    id="<包名>",
+),
 ```
 
 跑测试：
