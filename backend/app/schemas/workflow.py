@@ -105,6 +105,7 @@ class WorkflowRunDetailResponse(BaseModel):
     trigger_source: str = "manual"
     operator_name: str = "system"
     source: str = "speclabos"
+    device_key: str = ""
     template_id: str = ""
     template_version: str = ""
     anchor_profile: str = ""

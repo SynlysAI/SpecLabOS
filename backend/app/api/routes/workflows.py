@@ -11,9 +11,12 @@ from app.runtime import (
     get_smartaccess_service,
     get_workflow_canvas_service,
     get_workflow_repository,
+    get_workflow_run_service,
 )
 from app.services.device_permission_service import DevicePermissionService
 from app.services.workflow_service import WorkflowService
+
+from app.api.routes.smartaccess import require_smartaccess_auth
 
 from app.schemas.workflow import (
     WorkflowCreateRequest,
@@ -207,6 +210,7 @@ def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
             steps=[],
         )
 
+    attachments = get_workflow_run_service().attachments(item)
     return WorkflowRunDetailResponse(
         run_id=item["run_id"],
         workflow_name=item["workflow_name"],
@@ -220,6 +224,13 @@ def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
         trigger_source=item.get("trigger_source", "manual"),
         operator_name=item.get("created_by", "system"),
         source="speclabos",
+        device_key=(
+            (item.get("step_runs") or [{}])[0].get("device_key", "")
+            if item.get("step_runs")
+            else ""
+        ),
+        template_id=item.get("template_id") or "",
+        template_version=item.get("template_version") or "",
         steps=[
             {
                 "name": step["display_name"],
@@ -232,4 +243,30 @@ def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
             }
             for step in item.get("step_runs", [])
         ],
+        events=attachments["events"],
+        data_files=attachments["data_files"],
+        data_suggestions=attachments["data_suggestions"],
     )
+
+
+@workflow_runs_router.post("/{run_id}/data-bindings")
+def bind_run_data_file(
+    run_id: str,
+    payload: dict,
+    auth_context: dict = Depends(require_smartaccess_auth),
+) -> dict:
+    """把数据文件绑定到运行，API 运行与 SmartAccess 运行通用。"""
+    file_id = str((payload or {}).get("file_id") or "").strip()
+    if not file_id:
+        raise HTTPException(status_code=400, detail="缺少 file_id")
+    return get_workflow_run_service().bind_data_file(run_id, file_id)
+
+
+@workflow_runs_router.delete("/{run_id}/data-bindings/{file_id}")
+def unbind_run_data_file(
+    run_id: str,
+    file_id: str,
+    auth_context: dict = Depends(require_smartaccess_auth),
+) -> dict:
+    """解除数据文件与运行的绑定。"""
+    return get_workflow_run_service().unbind_data_file(run_id, file_id)

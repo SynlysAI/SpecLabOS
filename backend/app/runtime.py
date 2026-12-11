@@ -50,6 +50,7 @@ from app.services.smartaccess_image_service import SmartAccessImageService
 from app.services.smartaccess_node_service import SmartAccessNodeService
 from app.services.smartaccess_service import SmartAccessService
 from app.services.workflow_canvas_service import WorkflowCanvasService
+from app.services.workflow_run_service import WorkflowRunService
 
 
 @lru_cache(maxsize=1)
@@ -100,6 +101,17 @@ def get_workflow_template_repository() -> WorkflowTemplateRepository:
 def get_workflow_canvas_service() -> WorkflowCanvasService:
     """构建并缓存 API 设备画布服务。"""
     return WorkflowCanvasService(get_workflow_template_repository())
+
+
+@lru_cache(maxsize=1)
+def get_workflow_run_service() -> WorkflowRunService:
+    """构建并缓存工作流运行详情服务。"""
+    return WorkflowRunService(
+        workflow_repository=get_workflow_repository(),
+        smartaccess_service=get_smartaccess_service(),
+        data_repository=DataAssetRepository(),
+        event_repository=get_event_repository(),
+    )
 
 
 @lru_cache(maxsize=1)
