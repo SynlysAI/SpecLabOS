@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -133,6 +134,22 @@ async def _handle_device_error(request, exc: DeviceError) -> JSONResponse:
         content={
             "code": exc.code,
             "message": exc.message,
+            "data": None,
+            "timestamp": _now_text(),
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def _handle_validation_error(request, exc: RequestValidationError) -> JSONResponse:
+    """把请求体校验失败写成标准的错误包络。"""
+    first = exc.errors()[0] if exc.errors() else {}
+    field = ".".join(str(part) for part in first.get("loc", [])[1:]) or "请求体"
+    return JSONResponse(
+        status_code=400,
+        content={
+            "code": 40001,
+            "message": f"参数校验失败：{field} {first.get('msg', '不合法')}",
             "data": None,
             "timestamp": _now_text(),
         },
@@ -328,6 +345,15 @@ def create_task(payload: TaskCreateRequest) -> dict:
     if definition is None:
         raise DeviceError(40001, f"参数校验失败：不支持的任务类型 {payload.task_type}")
     _validate_params(definition, payload.params)
+    try:
+        duration = max(
+            float(payload.params.get("sim_duration_seconds", DEFAULT_DURATION_SECONDS)),
+            0.0,
+        )
+    except (TypeError, ValueError) as exc:
+        raise DeviceError(
+            40001, "参数校验失败：sim_duration_seconds 必须是数字"
+        ) from exc
     with _LOCK:
         if payload.client_task_id:
             for existing in _TASKS.values():
@@ -352,10 +378,7 @@ def create_task(payload: TaskCreateRequest) -> dict:
             "started_at": None,
             "ended_at": None,
             "result_ready": False,
-            "_duration": max(
-                float(payload.params.get("sim_duration_seconds", DEFAULT_DURATION_SECONDS)),
-                0.0,
-            ),
+            "_duration": duration,
             "_sim_fail": bool(payload.params.get("sim_fail", False)),
             "_started_at": 0.0,
         }
@@ -497,7 +520,7 @@ def download_file(task_id: str, file_id: str) -> Response:
     """下载结果文件，返回文本内容而不是 JSON 包络。"""
     task = _refresh(task_id)
     if file_id != "F-0001" or task["status"] != "COMPLETED":
-        raise HTTPException(status_code=404, detail="文件不存在")
+        raise DeviceError(40401, f"文件不存在：{file_id}")
     content = f"task,{task_id}\nstatus,COMPLETED\n"
     return Response(
         content=content,

@@ -201,3 +201,36 @@ def test_adapter_runs_task_against_mock_end_to_end(client) -> None:
     assert result.success is True
     assert result.data["status"] == "COMPLETED"
     assert result.data["result"]["data"]["params"]["sample_name"] == "S-9"
+
+
+def test_request_validation_error_uses_standard_envelope(client) -> None:
+    """请求体缺字段时返回 40001 的标准包络，而不是 FastAPI 默认的 422。"""
+    response = client.post("/api/v1/tasks", json={"params": {}, "auto_start": True})
+
+    assert response.status_code == 400
+    assert response.json()["code"] == 40001
+
+
+def test_download_missing_file_uses_standard_envelope(client) -> None:
+    """下载不存在的文件返回 40401 的标准包络。"""
+    created = _create(client)
+
+    response = client.get(f"/api/v1/tasks/{created['task_id']}/files/F-nope/download")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == 40401
+
+
+def test_non_numeric_sim_duration_is_rejected(client) -> None:
+    """模拟时长不是数字时返回 40001，而不是 500。"""
+    response = client.post(
+        "/api/v1/tasks",
+        json={
+            "task_type": "standard_acquire",
+            "params": {"sample_name": "S-1", "sim_duration_seconds": "abc"},
+            "auto_start": True,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == 40001
