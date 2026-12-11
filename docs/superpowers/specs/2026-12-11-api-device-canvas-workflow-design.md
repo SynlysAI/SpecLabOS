@@ -453,7 +453,7 @@ instances:
 | 文件 | 覆盖 |
 | --- | --- |
 | `tests/test_workflow_canvas_service.py` | 单链判定与转换；各项校验规则；运行时输入键的提取；标识规则；能力目录版本 |
-| `tests/test_step_param_references.py` | 引用解析：整串引用保留类型、嵌在文本里、引用不存在 |
+| `tests/test_step_params.py` | 参数引用与运行时输入：整串引用保留类型、嵌在文本里、引用不存在、占位符替换与缺失 |
 | `tests/test_standard_api_adapter.py` | 下发并等待成功、失败、取消、超时并停止；业务码与网络错误分类；认证头与幂等键 |
 | `tests/test_workflow_template_routes.py` | 校验、保存、版本冲突、统一列表、详情、删除、基于模板创建运行、缺运行时输入 |
 | `tests/test_workflow_run_detail.py` | API 运行的详情含事件与建议关联；绑定与解绑 |
