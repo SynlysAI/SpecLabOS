@@ -2,6 +2,7 @@
 
 import logging
 from typing import Any, Callable
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, Query, Response
 
@@ -126,14 +127,20 @@ def device_router(
     def download_file(task_id: str, file_id: str) -> Response:
         """下载一个结果文件，返回二进制流而不是包络。"""
         task = _call(manager.get_task, device, task_id)
-        try:
-            content, media_type = device.read_file(task, file_id)
-        except KeyError:
-            raise ApiError(f"文件不存在：{file_id}", code=40401) from None
+
+        def read() -> tuple[bytes, str]:
+            """读文件，文件不存在转成 40401。"""
+            try:
+                return device.read_file(task, file_id)
+            except KeyError:
+                raise ApiError(f"文件不存在：{file_id}", code=40401) from None
+
+        content, media_type = _call_device(device, "读取任务文件", read)
+        items = _call(manager.list_files, device, task)
         filename = next(
             (
                 str(item.get("name"))
-                for item in device.list_files(task)
+                for item in items
                 if str(item.get("file_id")) == file_id
             ),
             file_id,
@@ -141,10 +148,7 @@ def device_router(
         return Response(
             content=content,
             media_type=media_type,
-            headers={
-                "Content-Disposition": f'attachment; filename="{filename}"',
-                "Content-Length": str(len(content)),
-            },
+            headers={"Content-Disposition": _content_disposition(filename)},
         )
 
     return router
@@ -199,6 +203,53 @@ def _call(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         raise ApiError(exc.message, code=exc.code) from exc
 
 
+def _call_device(device: Device, action: str, fn: Callable[[], Any]) -> Any:
+    """执行设备包的调用，把三类异常映射成带业务码的接口错误。
+
+    设备接口不可达按 50001 返回，平台据此把设备标为离线；设备侧异常按 42001；
+    其余按未预期错误记日志后 50001。调用方已转换的 ApiError 原样放行。
+
+    Args:
+        device: 设备。
+        action: 动作说明，用于日志与错误消息。
+        fn: 无参的设备包调用。
+
+    Returns:
+        调用的返回值。
+
+    Raises:
+        ApiError: 调用方已转换的接口错误，或设备包抛出的异常。
+    """
+    try:
+        return fn()
+    except ApiError:
+        raise
+    except DeviceUnreachable as exc:
+        raise ApiError(exc.message, code=50001) from exc
+    except DeviceError as exc:
+        raise ApiError(exc.message, code=42001) from exc
+    except Exception:  # noqa: BLE001 - 设备包的异常也要转成标准包络
+        logger.exception("设备 %s %s出错", device.device_id, action)
+        raise ApiError(f"{action}时设备包出错", code=50001) from None
+
+
+def _content_disposition(filename: str) -> str:
+    """构造下载响应的 Content-Disposition 头。
+
+    文件名全是 ASCII 时直接放进去；含其它字符时按 RFC 5987 追加百分号编码的
+    filename*，保证中英文文件名均正常。
+
+    Args:
+        filename: 文件名。
+
+    Returns:
+        Content-Disposition 头的值。
+    """
+    if filename.isascii():
+        return f'attachment; filename="{filename}"'
+    return f"attachment; filename=\"download\"; filename*=UTF-8''{quote(filename)}"
+
+
 def _device_status(device: Device, manager: TaskManager) -> dict:
     """读取设备状态，并整理成标准 3.1 节的设备状态对象。
 
@@ -214,15 +265,7 @@ def _device_status(device: Device, manager: TaskManager) -> dict:
     Raises:
         ApiError: 读取状态失败。
     """
-    try:
-        status = dict(device.get_status() or {})
-    except DeviceUnreachable as exc:
-        raise ApiError(exc.message, code=50001) from exc
-    except DeviceError as exc:
-        raise ApiError(exc.message, code=42001) from exc
-    except Exception:  # noqa: BLE001 - 设备包的异常也要转成标准包络
-        logger.exception("设备 %s 读取状态出错", device.device_id)
-        raise ApiError("读取设备状态时设备包出错", code=50001) from None
+    status = dict(_call_device(device, "读取设备状态", device.get_status) or {})
     current = manager.current_task_id(device.device_id)
     if current is not None:
         status["status"] = "BUSY"

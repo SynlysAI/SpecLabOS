@@ -1,6 +1,7 @@
 """每台设备的标准接口路由测试。"""
 
 import time
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -110,6 +111,67 @@ def test_download_unknown_file_returns_40401(gateway) -> None:
 
     assert response.status_code == 404
     assert response.json()["code"] == 40401
+
+
+def test_download_unreachable_returns_50001(gateway, monkeypatch) -> None:
+    """下载文件时设备接口不可达，返回 50001 的标准包络。"""
+
+    def unreachable(task: dict, file_id: str) -> tuple[bytes, str]:
+        """模拟下载时设备接口不可达。"""
+        raise DeviceUnreachable("设备接口不可达：127.0.0.1:7001")
+
+    monkeypatch.setattr(gateway.device, "read_file", unreachable)
+    created = _create(gateway.client, "measure", {"sample": "S-008"})
+    _wait_terminal(gateway.client, created["task_id"])
+
+    response = gateway.client.get(
+        f"{PREFIX}/tasks/{created['task_id']}/files/F-0001/download"
+    )
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["code"] == 50001
+    assert body["message"] == "设备接口不可达：127.0.0.1:7001"
+
+
+def test_download_filename_with_chinese_characters(gateway, monkeypatch) -> None:
+    """中文文件名的下载正常：内容正确，Content-Disposition 按 RFC 5987 编码。"""
+
+    def list_files(task: dict) -> list[dict]:
+        """返回中文文件名的文件清单。"""
+        return [
+            {
+                "file_id": "F-0001",
+                "name": f"{task['task_id']}-测量结果.csv",
+                "format": "csv",
+                "size": 32,
+                "category": "report",
+                "checksum": None,
+                "created_at": task.get("ended_at") or "",
+            }
+        ]
+
+    def read_file(task: dict, file_id: str) -> tuple[bytes, str]:
+        """返回固定的文件内容。"""
+        return "任务,结果\n".encode("utf-8"), "text/csv"
+
+    monkeypatch.setattr(gateway.device, "list_files", list_files)
+    monkeypatch.setattr(gateway.device, "read_file", read_file)
+    created = _create(gateway.client, "measure", {"sample": "S-009"})
+    _wait_terminal(gateway.client, created["task_id"])
+
+    filename = f"{created['task_id']}-测量结果.csv"
+    content = "任务,结果\n".encode("utf-8")
+    response = gateway.client.get(
+        f"{PREFIX}/tasks/{created['task_id']}/files/F-0001/download"
+    )
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-disposition"] == (
+        f"attachment; filename=\"download\"; filename*=UTF-8''{quote(filename)}"
+    )
+    assert response.headers.get_list("content-length") == [str(len(content))]
 
 
 def test_results_before_ready_returns_40901(gateway) -> None:
