@@ -28,6 +28,7 @@ from app.schemas.device import (
     DeviceListResponse,
 )
 from app.services.device_permission_service import DevicePermissionService
+from app.services.device_catalog_service import build_device_catalog
 from app.services.smartaccess_image_service import SMARTACCESS_IMAGE_STEM_PREFIX
 
 
@@ -202,6 +203,15 @@ def list_device_actions(device_key: str) -> DeviceActionListResponse:
             )
         )
     return DeviceActionListResponse(items=items)
+
+
+@router.get("/{device_key}/catalog")
+def get_device_catalog(device_key: str) -> dict:
+    """返回设备的画布能力目录：能力、任务类型与目录版本。"""
+    catalog = build_device_catalog(device_key)
+    if catalog is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    return catalog
 
 
 @router.post("/{device_key}/camera-focus")
