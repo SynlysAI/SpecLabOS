@@ -1,6 +1,7 @@
 """API 设备画布编排：校验、转换与保存。"""
 
 import copy
+import math
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -10,6 +11,8 @@ from jsonschema import Draft202012Validator
 from app.adapters.standard_api_config import action_suffix
 from app.domain.step_params import (
     BUILTIN_WAIT_ACTION,
+    REFERENCE_PATTERN,
+    RUNTIME_INPUT_PLACEHOLDER,
     collect_malformed_references,
     collect_reference_step_ids,
     extract_runtime_input_keys,
@@ -119,13 +122,23 @@ class WorkflowCanvasService:
             graph: 画布。
 
         Returns:
-            校验结果；设备不存在时视为一条问题。
+            校验结果；设备不存在、或画布里的设备与请求不一致时视为问题。
         """
         catalog = self._catalog_builder(device_key)
         if catalog is None:
             return DeviceCanvasValidationResponse(
                 ok=False,
                 issues=[DeviceCanvasIssue(message="设备不存在或未接入平台")],
+            )
+        if (graph.device_key or "") != device_key:
+            return DeviceCanvasValidationResponse(
+                ok=False,
+                issues=[
+                    DeviceCanvasIssue(
+                        field="device_key",
+                        message="画布 JSON 的 device_key 与请求的 device_key 不一致",
+                    )
+                ],
             )
         return validate_graph(graph, catalog)
 
@@ -344,8 +357,8 @@ def _validate_node(
     """
     data = node.data or {}
     if node.type == "wait":
-        wait_seconds = _to_number(data.get("waitSeconds"), 0)
-        if wait_seconds <= 0 or wait_seconds > MAX_WAIT_SECONDS:
+        wait_seconds = _to_finite(data.get("waitSeconds"), 0)
+        if wait_seconds is None or wait_seconds <= 0 or wait_seconds > MAX_WAIT_SECONDS:
             return [
                 DeviceCanvasIssue(
                     node_id=node.id,
@@ -448,6 +461,164 @@ def _validate_required_params(
     return issues
 
 
+def _schema_kinds(schema: dict) -> list[str]:
+    """取参数定义允许的类型列表。
+
+    Args:
+        schema: 参数定义。
+
+    Returns:
+        类型名列表；定义里没有写类型时为空列表。
+    """
+    kinds = schema.get("type")
+    if isinstance(kinds, list):
+        return [str(kind) for kind in kinds]
+    return [str(kinds)] if kinds else []
+
+
+def _placeholder_for(schema: dict) -> Any:
+    """按参数定义生成一个能通过校验的占位值。
+
+    Args:
+        schema: 参数定义。
+
+    Returns:
+        占位值。
+    """
+    enum = schema.get("enum")
+    if isinstance(enum, list) and enum:
+        return enum[0]
+    for kind in _schema_kinds(schema):
+        if kind in ("integer", "number"):
+            minimum = schema.get("minimum")
+            if isinstance(minimum, (int, float)) and not isinstance(minimum, bool):
+                return minimum
+            return 1
+        if kind == "boolean":
+            return True
+        if kind == "array":
+            return []
+        if kind == "object":
+            return {}
+        if kind == "null":
+            return None
+    return "placeholder"
+
+
+def _is_placeholder_string(value: Any, schema: dict) -> bool:
+    """判断一个字符串要不要换成占位值。
+
+    整串引用，或填在非字符串参数里的运行时输入，都要换。
+
+    Args:
+        value: 参数值。
+        schema: 参数定义。
+
+    Returns:
+        要换占位值时为 True。
+    """
+    if not isinstance(value, str):
+        return False
+    if REFERENCE_PATTERN.fullmatch(value.strip()):
+        return True
+    kinds = _schema_kinds(schema)
+    return (
+        RUNTIME_INPUT_PLACEHOLDER in value
+        and bool(kinds)
+        and "string" not in kinds
+    )
+
+
+def _mask_placeholders(schema: Any, value: Any) -> Any:
+    """递归把整串引用与放错位置的运行时输入换成占位值。
+
+    Args:
+        schema: 当前位置的参数定义。
+        value: 当前位置的参数值。
+
+    Returns:
+        换好占位值的新值，原值不被修改。
+    """
+    if not isinstance(schema, dict):
+        schema = {}
+    if _is_placeholder_string(value, schema):
+        return _placeholder_for(schema)
+    if isinstance(value, dict):
+        properties = schema.get("properties")
+        properties = properties if isinstance(properties, dict) else {}
+        return {
+            key: _mask_placeholders(properties.get(key, {}), item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        items = schema.get("items")
+        items = items if isinstance(items, dict) else {}
+        return [_mask_placeholders(items, item) for item in value]
+    return value
+
+
+def _validate_runtime_inputs(
+    node: DeviceCanvasNode,
+    value: Any,
+    schema: Any,
+    path: str,
+) -> list[DeviceCanvasIssue]:
+    """找出填在非字符串参数里的运行时输入。
+
+    Args:
+        node: 画布节点。
+        value: 当前位置的参数值。
+        schema: 当前位置的参数定义。
+        path: 当前位置在任务参数里的路径。
+
+    Returns:
+        问题列表。
+    """
+    if not isinstance(schema, dict):
+        schema = {}
+    if isinstance(value, str):
+        kinds = _schema_kinds(schema)
+        if RUNTIME_INPUT_PLACEHOLDER in value and kinds and "string" not in kinds:
+            field = f"params.params.{path}" if path else "params.params"
+            return [
+                DeviceCanvasIssue(
+                    node_id=node.id,
+                    field=field,
+                    message="运行时输入 {input} 只能填在字符串类型的参数里",
+                )
+            ]
+        return []
+    if isinstance(value, dict):
+        properties = schema.get("properties")
+        properties = properties if isinstance(properties, dict) else {}
+        issues: list[DeviceCanvasIssue] = []
+        for key, item in value.items():
+            issues.extend(
+                _validate_runtime_inputs(
+                    node,
+                    item,
+                    properties.get(key, {}),
+                    f"{path}.{key}" if path else str(key),
+                )
+            )
+        return issues
+    if isinstance(value, list):
+        items = schema.get("items")
+        items = items if isinstance(items, dict) else {}
+        issues = []
+        for index, item in enumerate(value):
+            issues.extend(
+                _validate_runtime_inputs(
+                    node,
+                    item,
+                    items,
+                    f"{path}[{index}]" if path else f"[{index}]",
+                )
+            )
+        return issues
+    return []
+
+
 def _validate_task_node(
     node: DeviceCanvasNode,
     params: dict,
@@ -465,30 +636,32 @@ def _validate_task_node(
     """
     issues: list[DeviceCanvasIssue] = []
     task_type = str(params.get("task_type") or "").strip()
+    definition = None
     if not task_type:
-        return [
+        issues.append(
             DeviceCanvasIssue(
                 node_id=node.id,
                 field="params.task_type",
                 message="请选择任务类型",
             )
-        ]
-    definition = next(
-        (
-            item
-            for item in catalog.get("task_types") or []
-            if item.get("task_type") == task_type
-        ),
-        None,
-    )
-    if catalog.get("info_available", True) and definition is None:
-        return [
-            DeviceCanvasIssue(
-                node_id=node.id,
-                field="params.task_type",
-                message=f"任务类型「{task_type}」不在设备的任务类型清单里",
+        )
+    else:
+        definition = next(
+            (
+                item
+                for item in catalog.get("task_types") or []
+                if item.get("task_type") == task_type
+            ),
+            None,
+        )
+        if catalog.get("info_available", True) and definition is None:
+            issues.append(
+                DeviceCanvasIssue(
+                    node_id=node.id,
+                    field="params.task_type",
+                    message=f"任务类型「{task_type}」不在设备的任务类型清单里",
+                )
             )
-        ]
     if definition is not None:
         issues.extend(
             _validate_task_params(
@@ -497,25 +670,25 @@ def _validate_task_node(
                 definition.get("params_schema") or {"type": "object"},
             )
         )
-    poll_interval = _to_number(
+    poll_interval = _to_finite(
         params.get("poll_interval_seconds"),
         DEFAULT_POLL_INTERVAL_SECONDS,
     )
-    if poll_interval < MIN_POLL_INTERVAL_SECONDS:
+    if poll_interval is None or poll_interval < MIN_POLL_INTERVAL_SECONDS:
         issues.append(
             DeviceCanvasIssue(
                 node_id=node.id,
                 field="params.poll_interval_seconds",
-                message="轮询间隔不能小于 1 秒",
+                message="轮询间隔需要是不小于 1 的秒数",
             )
         )
-    timeout = _to_number(params.get("timeout_seconds"), DEFAULT_TASK_TIMEOUT_SECONDS)
-    if timeout < 1 or timeout > MAX_TASK_TIMEOUT_SECONDS:
+    timeout = _to_finite(params.get("timeout_seconds"), DEFAULT_TASK_TIMEOUT_SECONDS)
+    if timeout is None or timeout < 1 or timeout > MAX_TASK_TIMEOUT_SECONDS:
         issues.append(
             DeviceCanvasIssue(
                 node_id=node.id,
                 field="params.timeout_seconds",
-                message=f"最长等待需在 1 到 {MAX_TASK_TIMEOUT_SECONDS} 秒之间",
+                message=f"最长等待需要是 1 到 {MAX_TASK_TIMEOUT_SECONDS} 之间的秒数",
             )
         )
     return issues
@@ -526,7 +699,10 @@ def _validate_task_params(
     task_params: Any,
     schema: dict,
 ) -> list[DeviceCanvasIssue]:
-    """按任务类型的参数定义完整校验任务参数。
+    """校验任务参数。
+
+    整串引用与放错位置的运行时输入先换成占位值，再按任务类型的参数定义做完整校验，
+    这样运行时才解析的引用不会被当成字面字符串判类型。
 
     Args:
         node: 画布节点。
@@ -547,11 +723,21 @@ def _validate_task_params(
             )
         ]
     issues: list[DeviceCanvasIssue] = []
-    validator = Draft202012Validator(schema)
-    errors = sorted(
-        validator.iter_errors(task_params),
-        key=lambda error: str(list(error.absolute_path)),
-    )
+    issues.extend(_validate_runtime_inputs(node, task_params, schema, ""))
+    try:
+        validator = Draft202012Validator(schema)
+        errors = sorted(
+            validator.iter_errors(_mask_placeholders(schema, task_params)),
+            key=lambda error: str(list(error.absolute_path)),
+        )
+    except Exception:  # noqa: BLE001 - 设备给的参数定义本身不可用时按定义问题报告
+        return [
+            DeviceCanvasIssue(
+                node_id=node.id,
+                field="params.params",
+                message="设备提供的任务参数定义无法用于校验，请联系设备厂商检查接口定义",
+            )
+        ]
     for error in errors:
         path = ".".join(str(part) for part in error.absolute_path)
         field = f"params.params.{path}" if path else "params.params"
@@ -566,7 +752,14 @@ def _validate_task_params(
 
 
 def _is_empty(value: Any) -> bool:
-    """判断参数值算不算没填。"""
+    """判断参数值算不算没填。
+
+    Args:
+        value: 参数值。
+
+    Returns:
+        没填时为 True；0 和 False 算已填。
+    """
     if value is None:
         return True
     if isinstance(value, str):
@@ -577,11 +770,38 @@ def _is_empty(value: Any) -> bool:
 
 
 def _to_number(value: Any, default: float) -> float:
-    """把画布里的数值转成 float，无法转换时取默认值。"""
+    """把画布里的数值转成 float，无法转换时取默认值。
+
+    Args:
+        value: 画布里的值。
+        default: 无法转换时取的默认值。
+
+    Returns:
+        数值。
+    """
     try:
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _to_finite(value: Any, default: float) -> float | None:
+    """把画布里的数值转成有限的 float。
+
+    Args:
+        value: 画布里的值。
+        default: 值为空时取的默认值。
+
+    Returns:
+        有限数值；无法转换或不是有限数时为 None。
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return default
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _now_text() -> str:

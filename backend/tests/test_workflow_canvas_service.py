@@ -109,7 +109,16 @@ _EDGES = [
 
 
 def _node(node_id: str, node_type: str, **data) -> dict:
-    """构造画布节点。"""
+    """构造画布节点。
+
+    Args:
+        node_id: 节点 ID。
+        node_type: 节点类型。
+        data: 节点数据，能力节点与等待节点的差异化字段。
+
+    Returns:
+        画布节点字典。
+    """
     node = {"id": node_id, "type": node_type, "position": {"x": 0, "y": 0}}
     if data:
         node["data"] = data
@@ -117,14 +126,30 @@ def _node(node_id: str, node_type: str, **data) -> dict:
 
 
 def _graph(device_key: str, nodes: list[dict], edges: list[dict]) -> DeviceCanvasGraph:
-    """构造画布。"""
+    """构造画布。
+
+    Args:
+        device_key: 设备标识。
+        nodes: 节点列表。
+        edges: 连线列表。
+
+    Returns:
+        画布。
+    """
     return DeviceCanvasGraph.model_validate(
         {"device_key": device_key, "nodes": nodes, "edges": edges}
     )
 
 
 def _legacy_graph(**overrides) -> DeviceCanvasGraph:
-    """构造历史设备画布：启动后等待 5 秒。"""
+    """构造历史设备画布：启动后等待 5 秒。
+
+    Args:
+        overrides: 覆盖能力节点默认数据的键值。
+
+    Returns:
+        历史设备画布。
+    """
     data = {
         "deviceKey": "dev-1",
         "actionKey": "dev.start",
@@ -140,7 +165,14 @@ def _legacy_graph(**overrides) -> DeviceCanvasGraph:
 
 
 def _task_graph(**task_params) -> DeviceCanvasGraph:
-    """构造标准设备画布：下发采集任务后用引用查询状态。"""
+    """构造标准设备画布：下发采集任务后用引用查询状态。
+
+    Args:
+        task_params: 覆盖任务节点参数默认值的键值。
+
+    Returns:
+        标准设备画布。
+    """
     params = {"task_type": "acquire", "params": {"sample_name": "{input}", "scans": 32}}
     params.update(task_params)
     return _graph(
@@ -156,7 +188,15 @@ def _task_graph(**task_params) -> DeviceCanvasGraph:
 
 
 def _service(fake_database, catalogs=None) -> WorkflowCanvasService:
-    """构造使用固定能力目录的服务。"""
+    """构造使用固定能力目录的服务。
+
+    Args:
+        fake_database: 测试用 Mongo 数据库。
+        catalogs: 能力目录映射；缺省用 CATALOGS。
+
+    Returns:
+        画布服务。
+    """
     source = CATALOGS if catalogs is None else catalogs
     return WorkflowCanvasService(
         WorkflowTemplateRepository(fake_database),
@@ -165,7 +205,17 @@ def _service(fake_database, catalogs=None) -> WorkflowCanvasService:
 
 
 def _payload(graph: DeviceCanvasGraph, template_id: str = "tpl_demo", version: str = "1.0.0", name: str = "演示流程") -> DeviceCanvasSaveRequest:
-    """构造保存请求。"""
+    """构造保存请求。
+
+    Args:
+        graph: 画布。
+        template_id: 模板 ID。
+        version: 模板版本。
+        name: 模板名称。
+
+    Returns:
+        保存请求。
+    """
     return DeviceCanvasSaveRequest(
         template_id=template_id,
         template_version=version,
@@ -477,3 +527,59 @@ def test_list_and_delete_templates(fake_database) -> None:
 
     assert service.delete_template("tpl_demo", "1.0.0") is True
     assert service.get_template("tpl_demo", "1.0.0") is None
+
+
+def test_reference_in_typed_task_param_is_accepted() -> None:
+    """任务参数里的整串引用在运行时才解析，保存时不按字面字符串判类型。"""
+    graph = _graph(
+        "std-1",
+        [
+            _node("start", "start"),
+            _node("step-1", "capability", deviceKey="std-1", actionKey="std.task_status", displayName="查询任务状态", params={"task_id": "T-1"}),
+            _node(
+                "step-2",
+                "capability",
+                deviceKey="std-1",
+                actionKey="std.task_create",
+                displayName="采集",
+                params={
+                    "task_type": "acquire",
+                    "params": {"sample_name": "S-1", "scans": "${step-1.result.scans}"},
+                },
+            ),
+            _node("end", "end"),
+        ],
+        [
+            {"id": "e1", "source": "start", "target": "step-1"},
+            {"id": "e2", "source": "step-1", "target": "step-2"},
+            {"id": "e3", "source": "step-2", "target": "end"},
+        ],
+    )
+
+    result = validate_graph(graph, STANDARD_CATALOG)
+
+    assert result.ok is True, [issue.message for issue in result.issues]
+
+
+def test_runtime_input_in_non_string_param_is_reported() -> None:
+    """运行时输入只能填在字符串参数里，填在数字参数里给出中文提示。"""
+    result = validate_graph(
+        _task_graph(params={"sample_name": "S-1", "scans": "{input}"}),
+        STANDARD_CATALOG,
+    )
+
+    assert result.ok is False
+    assert result.issues[0].field == "params.params.scans"
+    assert "只能填在字符串" in result.issues[0].message
+
+
+def test_invalid_wait_settings_are_reported() -> None:
+    """轮询间隔与最长等待不是数字或不是有限数时被拦下，而不是放行到运行期。"""
+    for bad in ("abc", "inf", float("nan")):
+        by_poll = validate_graph(_task_graph(poll_interval_seconds=bad), STANDARD_CATALOG)
+        by_timeout = validate_graph(_task_graph(timeout_seconds=bad), STANDARD_CATALOG)
+
+        assert by_poll.ok is False, bad
+        assert "params.poll_interval_seconds" in [issue.field for issue in by_poll.issues]
+        assert by_timeout.ok is False, bad
+        assert "params.timeout_seconds" in [issue.field for issue in by_timeout.issues]
