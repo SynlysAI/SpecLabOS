@@ -39,14 +39,16 @@ npm run dev
 
 ## 当前接口状态
 
-- 已可用的后端占位接口：
-  - `GET /api/devices`
-  - `GET /api/workflows`
-  - `GET /api/workflow-runs`
+- 工作流模板与画布：
+  - `GET /api/workflow-templates`（API 模板与 SmartAccess 模板的统一列表）
+  - `GET`、`DELETE /api/workflow-templates/{template_id}/versions/{template_version}`
+  - `POST /api/workflow-canvas/validate`、`POST /api/workflow-canvas/save`
+  - `GET /api/devices/{device_key}/catalog`（设备能力目录）
+- 任务：
+  - `GET`、`POST /api/workflow-runs`（列表；基于模板创建运行）
   - `GET /api/workflow-runs/{run_id}`
-  - `GET /api/logs`
-- 当前前端页面会优先请求这些接口。
-- 当接口不可用或字段尚未完全对齐时，页面会回退到前端内置示例数据，并显示提示信息。
+  - `POST /api/workflow-runs/{run_id}/data-bindings`、`DELETE /api/workflow-runs/{run_id}/data-bindings/{file_id}`
+- 其它：`GET /api/devices`、`GET /api/logs`、`POST /api/workflows`（即编即跑的旧接口，保留）
 
 ## SmartAccess 模板中心
 
@@ -55,7 +57,7 @@ SpecLabOS 提供独立的 SmartAccess 模板中心，用于接收 SmartAccess �
 - 模板发布接口：`POST /api/smartaccess/templates/publish`
 - 设备图片上传接口：`POST /api/smartaccess/device-images`（multipart：`file` + `source_device_id`）
 - 视图截图上传接口：`POST /api/smartaccess/devices/{device_id}/view-images`（multipart：`file` + `view_id` + `anchors_revision`）
-- 模板查看入口：前端“SmartAccess 模板”页
+- 模板查看入口：前端「工作流中心 → 工作流模板」页
 - 运行状态回传：`POST /api/smartaccess/runs/{run_id}/events`
 - RabbitMQ exchange：`smartaccess.commands`
 - RabbitMQ routing key：`device.{smartaccess_node_id}.run.requested`
@@ -71,7 +73,7 @@ SmartAccess 桌面端可在设备接入页为每台设备选择展示图片，�
 
 ### 画布编排（云端创建工作流）
 
-SmartAccess 模板页新增「新建」入口，进入全屏画板用拖拽方式编排工作流：
+工作流模板页的「新建工作流」入口先选设备，选 SmartAccess 接入的设备后进入全屏画板，用拖拽方式编排工作流：
 
 - 画板基于 React Flow，节点即动作（单击 / 双击 / 输入 / 快捷键 / 回车 / OCR / 等待），连线为单链结构（每个节点一入一出）；点击节点卡片展开参数表单，再次点击收纳。
 - 新建第一步选择设备：只有发布过锚点配置的 SmartAccess 设备可选（站端发布设备时会把 `anchors.yaml` 一并上传）。
@@ -79,6 +81,32 @@ SmartAccess 模板页新增「新建」入口，进入全屏画板用拖拽方�
 - 保存前先本地校验，再调 `POST /api/smartaccess/canvas/validate` 按设备锚点校验；模板按 `source=web` 保存为云端模板，版本不可覆盖，保存即新版本。
 - 站端模板在平台上只读查看，可「另存为云端副本」继续编辑；含画布无法表达字段的模板禁用另存。
 - 云端模板经既有的 `create_run` 下发；SmartAccess 站端会自动拉取云端模板内容到本地（`workspace/templates_cloud/`），按本机锚点校验后可直接在模板页运行，消费任务前同样有校验闸（模板过期、锚点配置缺失、锚点不匹配均拒绝并回传）。
+
+### 设备工作流画布（API 接入设备）
+
+API 接入的设备也能用画布编排：选一台设备，把它的能力拖成一条线、配好参数，保存为带版本的工作流模板，再从模板下发运行。
+
+- 入口：工作流中心「新建工作流」，选设备窗口里「API 接入」和「SmartAccess 接入」都能选。
+- 节点库按设备的能力目录生成：历史接口设备是一组「设备能力」；标准接口设备分任务、控制、查询三组，每个任务类型一个节点。两种设备都另有一个「等待」节点。
+- 节点的步骤编号就是步骤 ID（如 `step-3`），固定不变。参数值可以引用前面步骤的结果，写法是 `${step-3.task_id}`，字符串和数字输入框旁有「引用」按钮。
+- 参数里写 `{input}` 的，下发时弹窗填写。
+- 保存规则与 SmartAccess 画布相同：每次保存生成新版本，旧版本不覆盖。设备能力目录变了，模板在列表里标「待复核」，下发前会被拦下。
+- 任务节点默认等到设备任务完成再继续，可设轮询间隔、最长等待与超时后是否停止任务。
+
+### 标准接口设备接入
+
+按《实验室设备接入 API 标准》（`docs/device-access-api-standard.md`）实现的设备，只需要加一份配置，不用写设备模块。
+
+1. 复制 `backend/app/device_integrations/_standard_api_template/device.yaml` 到 `backend/app/device_integrations/<设备目录>/device.yaml`，填好 `vendor`、`category` 和实例信息。
+2. 设备的真实地址放在不入库的 `config/devices.yaml` 里（`devices.items.<设备ID>.endpoints.base_url`），令牌放在环境变量里，变量名写在 `auth_token_env`。
+3. 重启后端，设备出现在选设备窗口，平台会按 vendor 自动登记一组标准能力（`task_create`、`task_status`、`task_results` 等）。
+
+开发自测可以用模拟标准设备（不随主服务启动）：
+
+```powershell
+cd backend
+conda run -n SpecLabOS python -m mock_devices.standard_device --port 8021
+```
 
 ## SmartDataHub 数据入库
 
