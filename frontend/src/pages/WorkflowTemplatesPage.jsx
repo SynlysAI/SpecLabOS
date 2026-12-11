@@ -258,7 +258,7 @@ export default function WorkflowTemplatesPage() {
    * Args:
    *     record: 模板列表项。
    *
-   Returns:
+   * Returns:
    *     设备名称。
    */
   function deviceName(record) {
@@ -417,7 +417,11 @@ export default function WorkflowTemplatesPage() {
         });
       }
     } catch (error) {
-      message.error("模板详情加载失败");
+      // 详情加载失败时清掉上一个模板残留的输入与表单值，并发起按钮因缺少模板信息而不会提交。
+      setDetail(null);
+      setRuntimeFields([]);
+      runForm.resetFields();
+      message.error("模板详情加载失败，请关闭后重试");
     } finally {
       setDetailLoading(false);
     }
