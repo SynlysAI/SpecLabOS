@@ -112,7 +112,7 @@
   - `gateway.errors`：`DeviceError(message: str, *, code: str = "E-DEVICE-01")`、`DeviceUnreachable(message: str)`、`TaskCanceled`。
   - `tests.support`：`ROOT_DIR`、`TEMPLATE_DIR`、`write_config(path: Path, devices: dict | None = None, *, token_env: str = "", store_path: str = ":memory:") -> Path`。
 
-- [ ] **Step 1: 建目录与依赖清单**
+- [x] **Step 1: 建目录与依赖清单**
 
 新建 `device-gateway/requirements.txt`：
 
@@ -189,7 +189,7 @@ devices:
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -c "import fastapi, uvicorn, pydantic, yaml, requests, jsonschema; print('依赖齐全')"`
 Expected: 输出 `依赖齐全`。
 
-- [ ] **Step 2: 写失败的测试**
+- [x] **Step 2: 写失败的测试**
 
 新建 `device-gateway/tests/support.py`：
 
@@ -380,12 +380,12 @@ def test_api_error_carries_code() -> None:
     assert error.message == "设备正在执行任务 T-1"
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q tests/test_config.py tests/test_envelope.py`
 Expected: FAIL，报 `ModuleNotFoundError: No module named 'gateway.config'`。
 
-- [ ] **Step 4: 实现配置、包络与异常类型**
+- [x] **Step 4: 实现配置、包络与异常类型**
 
 新建 `device-gateway/gateway/config.py`：
 
@@ -629,12 +629,12 @@ class TaskCanceled(Exception):
     """任务收到停止请求。"""
 ```
 
-- [ ] **Step 5: 运行测试，确认通过**
+- [x] **Step 5: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q tests/test_config.py tests/test_envelope.py`
 Expected: `19 passed`。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -664,7 +664,7 @@ git commit -m "新增设备网关骨架：配置加载与统一包络" -m "- 网
   - `Device` 的成员：属性 `instance`、`profile`、`device_id`；抽象方法 `get_status() -> dict`；方法 `get_info() -> dict`、`task_types() -> dict[str, TaskTypeSpec]`、`list_files(task) -> list[dict]`、`read_file(task, file_id) -> tuple[bytes, str]`。
   - `gateway.loader`：`DEFAULT_DEVICES_DIR`、`PackageSpec(name, profile, device_class)`、`LoadedDevice(device, profile, instance)`、`PackageError`、`load_package(package_dir: Path) -> PackageSpec`、`scan_packages(devices_dir: Path) -> dict[str, PackageSpec]`、`build_devices(config, devices_dir=DEFAULT_DEVICES_DIR) -> list[LoadedDevice]`。
 
-- [ ] **Step 1: 写设备包模板**
+- [x] **Step 1: 写设备包模板**
 
 模板不被网关扫描加载（下划线开头的目录跳过），它有两个用途：给以后写设备包的人照着抄，以及给框架测试和标准一致性测试当参考实现。
 
@@ -863,7 +863,7 @@ class DemoDevice(Device):
         return content, "text/csv"
 ```
 
-- [ ] **Step 2: 写失败的测试**
+- [x] **Step 2: 写失败的测试**
 
 新建 `device-gateway/tests/test_device_base.py`：
 
@@ -1251,12 +1251,12 @@ def test_build_devices_loads_enabled_instances_and_skips_failures(tmp_path: Path
     assert loaded[0].profile.device_type == "DemoSpectrometer"
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q tests/test_device_base.py tests/test_loader.py`
 Expected: FAIL，报 `ModuleNotFoundError: No module named 'gateway.device_base'`。
 
-- [ ] **Step 4: 实现设备包契约**
+- [x] **Step 4: 实现设备包契约**
 
 新建 `device-gateway/gateway/device_base.py`：
 
@@ -1618,7 +1618,7 @@ class Device(ABC):
         return specs
 ```
 
-- [ ] **Step 5: 实现设备包加载**
+- [x] **Step 5: 实现设备包加载**
 
 新建 `device-gateway/gateway/loader.py`：
 
@@ -1883,12 +1883,12 @@ def _forget_modules(module_name: str) -> None:
         sys.modules.pop(cached, None)
 ```
 
-- [ ] **Step 6: 运行测试，确认通过**
+- [x] **Step 6: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q`
 Expected: `38 passed`（Task 1 的 19 个加本任务的 19 个）。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -1914,7 +1914,7 @@ git commit -m "新增设备包契约、加载器与设备包模板" -m "- 设备
   - `TaskManager` 的方法：`create_task(device, payload: dict) -> dict`、`start_task(device, task_id) -> dict`、`stop_task(device, task_id) -> dict`、`get_task(device, task_id) -> dict`、`list_tasks(device, *, status=None, task_type=None, page=1, page_size=20) -> tuple[list[dict], int]`、`get_results(device, task_id) -> dict`、`list_files(device, task_id) -> list[dict]`、`recover_after_restart() -> int`、`cleanup(retention_days: int) -> int`、`current_task_id(device_id) -> str | None`、`shutdown(wait_seconds=5.0)`。
   - 接口层把 `TaskError` 转成 `ApiError(exc.message, code=exc.code)`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 新建 `device-gateway/tests/test_tasks.py`：
 
@@ -2336,12 +2336,12 @@ def test_cleanup_deletes_only_old_finished_tasks() -> None:
     assert store.get("T-NEW00000003") is not None
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q tests/test_tasks.py`
 Expected: FAIL，报 `ModuleNotFoundError: No module named 'gateway.store'`。
 
-- [ ] **Step 3: 实现任务账本**
+- [x] **Step 3: 实现任务账本**
 
 新建 `device-gateway/gateway/store.py`：
 
@@ -2614,7 +2614,7 @@ class TaskStore:
             self._conn.close()
 ```
 
-- [ ] **Step 4: 实现任务管理器**
+- [x] **Step 4: 实现任务管理器**
 
 新建 `device-gateway/gateway/tasks.py`：
 
@@ -3157,12 +3157,12 @@ class TaskManager:
             self._threads.pop(task_id, None)
 ```
 
-- [ ] **Step 5: 运行测试，确认通过**
+- [x] **Step 5: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q`
 Expected: `55 passed`。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -3192,7 +3192,7 @@ git commit -m "新增任务账本与任务管理器" -m "- SQLite 任务账本�
   - `tests.support`：`prepare_demo_package(tmp_path: Path) -> Path`、`build_app(tmp_path, devices=None, *, token_env="", devices_dir=None, store_path=":memory:") -> FastAPI`。
   - `tests.conftest.py` 的夹具 `gateway`：有 `app`、`client`、`device`、`manager` 四个属性。
 
-- [ ] **Step 1: 扩充测试辅助并加公共夹具**
+- [x] **Step 1: 扩充测试辅助并加公共夹具**
 
 在 `device-gateway/tests/support.py` 里，把顶部（从文件开头到 `TEMPLATE_DIR` 那一行，`def write_config` 之前）改成下面这样，并在文件末尾追加两个函数：
 
@@ -3294,7 +3294,7 @@ def gateway(tmp_path):
     app.state.manager.shutdown(wait_seconds=0)
 ```
 
-- [ ] **Step 2: 写失败的测试**
+- [x] **Step 2: 写失败的测试**
 
 新建 `device-gateway/tests/test_routes.py`：
 
@@ -3761,12 +3761,12 @@ def test_retention_runner_starts_once_and_stops() -> None:
     manager.shutdown()
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q tests/test_routes.py tests/test_app.py`
 Expected: FAIL，报 `ModuleNotFoundError: No module named 'gateway.app'`。
 
-- [ ] **Step 4: 实现标准接口路由**
+- [x] **Step 4: 实现标准接口路由**
 
 新建 `device-gateway/gateway/routes.py`：
 
@@ -4014,7 +4014,7 @@ def _device_status(device: Device, manager: TaskManager) -> dict:
     return status
 ```
 
-- [ ] **Step 5: 实现应用装配与入口**
+- [x] **Step 5: 实现应用装配与入口**
 
 新建 `device-gateway/gateway/app.py`：
 
@@ -4254,17 +4254,17 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 6: 运行测试，确认通过**
+- [x] **Step 6: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q`
 Expected: `81 passed`（Task 1 的 19、Task 2 的 19、Task 3 的 17，加本任务的 26）。
 
-- [ ] **Step 7: 启动冒烟**
+- [x] **Step 7: 启动冒烟**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -c "from pathlib import Path; from tests.support import build_app; from fastapi.testclient import TestClient; import tempfile; app = build_app(Path(tempfile.mkdtemp())); print(TestClient(app).get('/api/v1/health').json()['data'])"`
 Expected: 输出 `{'status': 'ok', 'version': '0.1.0'}`。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -4294,7 +4294,7 @@ git commit -m "网关对外提供 SLS-PR-01 标准接口与设备清单" -m "- �
   - `RamanSimulator`：方法签名与 `RamanClient` 一致。
   - `tests.support.FakeVendorServer`：属性 `routes: dict[tuple[str, str], dict]`（每项可含 `status`、`json`、`text`、`delay`）、`requests: list[dict]`（每项含 `method`、`path`、`query`、`json`）、`base_url`；方法 `start() -> str`、`stop()`。
 
-- [ ] **Step 1: 加假的厂商 HTTP 服务**
+- [x] **Step 1: 加假的厂商 HTTP 服务**
 
 把 `device-gateway/tests/support.py` 的顶部（从文件开头到 `TEMPLATE_DIR` 那一行，`def write_config` 之前）改成：
 
@@ -4433,7 +4433,7 @@ class _VendorHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 ```
 
-- [ ] **Step 2: 写失败的测试**
+- [x] **Step 2: 写失败的测试**
 
 新建 `device-gateway/devices/raman/tests/test_raman_device.py`：
 
@@ -4677,12 +4677,12 @@ def test_missing_endpoint_is_rejected_unless_simulating() -> None:
         _device("", "")
 ```
 
-- [ ] **Step 3: 运行测试，确认失败**
+- [x] **Step 3: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q devices/raman`
 Expected: FAIL，10 个用例都报 `PackageError: 设备包 raman 缺少 device.yaml`。
 
-- [ ] **Step 4: 实现设备包**
+- [x] **Step 4: 实现设备包**
 
 新建 `device-gateway/devices/raman/__init__.py`，内容只有一行文档字符串 `"""Raman 拉曼光谱仪设备包。"""`。新建 `device-gateway/devices/raman/tests/__init__.py`，内容只有一行文档字符串 `"""Raman 设备包的测试。"""`。
 
@@ -5090,7 +5090,7 @@ class RamanDevice(Device):
         return RamanClient(capture_base_url, result_base_url, instance.timeout_seconds)
 ```
 
-- [ ] **Step 5: 运行测试，确认通过**
+- [x] **Step 5: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q devices/raman`
 Expected: `10 passed`。
@@ -5098,7 +5098,7 @@ Expected: `10 passed`。
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q`
 Expected: `91 passed`。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -5119,7 +5119,7 @@ git commit -m "新增 Raman 拉曼光谱仪设备包" -m "- 采集、镜头对�
 - Consumes: Task 4 的 `create_app`；Task 2 的 `load_package`；Task 1 的 `load_config` 路径规则；`tests.support` 的 `ROOT_DIR`、`TEMPLATE_DIR`、`write_config`。
 - Produces: 无生产代码。`tests/test_conformance.py` 里的 `TARGETS` 是以后每台新设备包要登记的地方，每项是（包目录，实例配置的附加内容，用来验证下发的任务类型，任务参数）。
 
-- [ ] **Step 1: 写一致性测试**
+- [x] **Step 1: 写一致性测试**
 
 新建 `device-gateway/tests/test_conformance.py`：
 
@@ -5426,7 +5426,7 @@ def test_devices_list_matches_device_info(conformance) -> None:
     assert entry["info"] == info
 ```
 
-- [ ] **Step 2: 运行，确认全部通过**
+- [x] **Step 2: 运行，确认全部通过**
 
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q tests/test_conformance.py`
 Expected: `34 passed`（10 个用例函数，其中路由包络那条参数化成 8 个；两个目标各跑一遍，共 (9 + 8) × 2）。
@@ -5434,7 +5434,7 @@ Expected: `34 passed`（10 个用例函数，其中路由包络那条参数化�
 Run: `cd E:/github_project/SpecLabOS/device-gateway && conda run -n SpecLabOS python -m pytest -q`
 Expected: `125 passed`。
 
-- [ ] **Step 3: 确认这套测试有牙齿**
+- [x] **Step 3: 确认这套测试有牙齿**
 
 把 `TARGETS` 里 `raman` 那一项的任务参数临时改成 `{"req_id": "R-1"}`（去掉必填的 `capture`）。
 
@@ -5443,7 +5443,7 @@ Expected: FAIL，`[raman]` 的用例因为下发时就缺必填参数而失败�
 
 把参数改回 `{"req_id": "R-1", "capture": {"explore_time": 5}}`，再跑一遍，确认恢复通过。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -5476,7 +5476,7 @@ git commit -m "新增标准一致性测试" -m "- 把 SLS-PR-01 第 6 章的 L0 
   - `DeviceService._display_order(device: DeviceResource) -> int`（静态方法，`list_devices` 用它排序）。
   - `app.adapters.standard_onboarding.onboard_standard_device(*, device_id: str, vendor: str, category: str, device_type: str = "", name: str = "", location: str = "", auth_type: str = "bearer", timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS, display_order: int | None = None, sim_mode: bool = True) -> None`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 新建 `backend/tests/test_gateway_config.py`：
 
@@ -5621,12 +5621,12 @@ def test_onboarding_defaults_name_to_device_id() -> None:
         _cleanup()
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q tests/test_gateway_config.py tests/test_standard_onboarding.py`
 Expected: FAIL，报 `ImportError: cannot import name 'GatewaySettings'`。
 
-- [ ] **Step 3: 加配置与排序值**
+- [x] **Step 3: 加配置与排序值**
 
 打开 `backend/app/core/config.py`。在 `class Settings(BaseModel):` 之前插入：
 
@@ -5680,7 +5680,7 @@ class GatewaySettings(BaseModel):
         return DEVICE_DISPLAY_ORDER.get(device.device_id, 999)
 ```
 
-- [ ] **Step 4: 实现共用的登记函数**
+- [x] **Step 4: 实现共用的登记函数**
 
 新建 `backend/app/adapters/standard_onboarding.py`：
 
@@ -5757,7 +5757,7 @@ def onboard_standard_device(
     )
 ```
 
-- [ ] **Step 5: 让配置文件加载走共用函数**
+- [x] **Step 5: 让配置文件加载走共用函数**
 
 打开 `backend/app/device_integrations/__init__.py`。把导入块里这两段：
 
@@ -5821,12 +5821,12 @@ from app.adapters.standard_onboarding import onboard_standard_device
 
 `_load_integration_config` 的文档字符串里"并按 vendor 自动登记一组标准能力"保持不变。
 
-- [ ] **Step 6: 运行测试，确认通过**
+- [x] **Step 6: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `313 passed`（基线 306 加本任务的 7 个；`test_standard_api_config.py`、`test_device_catalog.py` 里走配置加载的用例照常通过）。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -5854,7 +5854,7 @@ git commit -m "平台侧为设备网关做准备：网关配置、设备排序�
   - `gateway_sync_runner`：`GatewaySyncRunner(service: GatewaySyncService)`，方法 `start()`、`stop()`。
   - `app.runtime`：`get_gateway_sync_service() -> GatewaySyncService`、`get_gateway_sync_runner() -> GatewaySyncRunner`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 新建 `backend/tests/test_gateway_sync.py`：
 
@@ -6180,12 +6180,12 @@ def test_runner_syncs_at_start_and_stops() -> None:
         get_settings().gateway.url = saved_url
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q tests/test_gateway_sync.py`
 Expected: FAIL，报 `ModuleNotFoundError: No module named 'app.services.gateway_sync_service'`。
 
-- [ ] **Step 3: 实现同步服务**
+- [x] **Step 3: 实现同步服务**
 
 新建 `backend/app/services/gateway_sync_service.py`：
 
@@ -6427,7 +6427,7 @@ def _to_float(value: Any) -> float | None:
     return float(value)
 ```
 
-- [ ] **Step 4: 实现同步线程并接进应用**
+- [x] **Step 4: 实现同步线程并接进应用**
 
 新建 `backend/app/runners/gateway_sync_runner.py`：
 
@@ -6562,12 +6562,12 @@ def _disable_auth_by_default(monkeypatch):
     monkeypatch.setattr(get_settings().gateway, "url", "")
 ```
 
-- [ ] **Step 5: 运行测试，确认通过**
+- [x] **Step 5: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `325 passed`。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -6591,7 +6591,7 @@ git commit -m "平台从设备网关发现设备" -m "- 新增网关同步服务
   - `POST /api/devices/{device_key}/tasks/run`：需要该设备的控制权限。成功返回 `{"task_id", "status", "result"}`；设备不存在 404；设备不是标准接口设备 400；任务失败或被停止 502；等待超时 504 并停止设备上的任务。
   - `wait_for_task` 超时时的说明以"等待设备任务完成超时"开头，接口靠它区分超时。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 新建 `backend/tests/test_device_task_routes.py`：
 
@@ -6775,12 +6775,12 @@ def test_run_task_times_out_with_504_and_stops_device_task(
     assert fake_client.actions == ["stop"]
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q tests/test_device_task_routes.py`
 Expected: FAIL，5 个用例都返回 404（接口还不存在；`onboard_standard_device` 在 Task 7 已经有了，导入不会报错）。
 
-- [ ] **Step 3: 实现接口**
+- [x] **Step 3: 实现接口**
 
 打开 `backend/app/schemas/device.py`，在 `class CameraFocusRequest` 的前面加：
 
@@ -6896,12 +6896,12 @@ def run_device_task(
     return {"task_id": task_id, "status": status, "result": results.get("data", results)}
 ```
 
-- [ ] **Step 4: 运行测试，确认通过**
+- [x] **Step 4: 运行测试，确认通过**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `330 passed`。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -6931,7 +6931,7 @@ git commit -m "新增同步执行设备任务的通用接口" -m "- POST /api/de
 - Consumes: Task 4 的 `gateway.app.create_app`；Task 8 的 `GatewaySyncService`、`fetch_gateway_devices`；Task 9 的 `POST /api/devices/{device_key}/tasks/run`。
 - Produces: 无新的生产代码接口。平台里不再有 Raman 专属代码；`apis.raman` 配置段不再读取。
 
-- [ ] **Step 1: 先改会受影响的测试，并写端到端测试**
+- [x] **Step 1: 先改会受影响的测试，并写端到端测试**
 
 打开 `backend/tests/test_device_registry.py`，把 `test_builtin_registry_counts_are_complete` 里的三个数字改成：
 
@@ -7082,7 +7082,7 @@ def test_platform_discovers_and_runs_raman_through_gateway(gateway_url, monkeypa
         assert service.sync() == {"synced": [], "removed": [DEVICE_ID]}
 ```
 
-- [ ] **Step 2: 运行，确认测试因"Raman 还在平台里"而失败**
+- [x] **Step 2: 运行，确认测试因"Raman 还在平台里"而失败**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q tests/test_device_registry.py tests/test_device_routes.py`
 Expected: FAIL。计数用例报 `assert 12 == 11`，`test_raman_is_no_longer_a_builtin_device` 报 `assert 200 == 404`。
@@ -7090,7 +7090,7 @@ Expected: FAIL。计数用例报 `assert 12 == 11`，`test_raman_is_no_longer_a_
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q tests/test_gateway_end_to_end.py`
 Expected: `1 passed`。这条是端到端的集成用例，用来证明真实启动的网关、平台同步与通用任务接口能串起来；Task 7 到 Task 9 做完后它就已经具备通过的条件，这次先记下它是通过的，Step 5 在清理 Raman 之后再跑一遍，确认清理没有碰坏这条链路。
 
-- [ ] **Step 3: 从平台里清掉 Raman 的专属代码**
+- [x] **Step 3: 从平台里清掉 Raman 的专属代码**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -7170,7 +7170,7 @@ from app.devices.raman_device import _get_raman_endpoint, _request_raman
 
 删掉 `execute_camera_focus` 这个接口函数（从 `@router.post("/{device_key}/camera-focus")` 到它的 `raise HTTPException(status_code=502, detail=f"镜头对焦请求失败: {exc}")`，连同后面的空行）。
 
-- [ ] **Step 4: 前端改用通用任务接口，并把专用采集表单套到新的任务节点上**
+- [x] **Step 4: 前端改用通用任务接口，并把专用采集表单套到新的任务节点上**
 
 打开 `frontend/src/services/deviceApi.js`，把 `executeCameraFocus` 函数连同它上面的 JSDoc 整体换成：
 
@@ -7275,7 +7275,7 @@ function buildOverrides(data, taskNode = false) {
             />
 ```
 
-- [ ] **Step 5: 运行全部检查**
+- [x] **Step 5: 运行全部检查**
 
 Run: `cd E:/github_project/SpecLabOS/backend && conda run -n SpecLabOS python -m pytest -q`
 Expected: `330 passed`（少了一条 Raman 动作目录的旧用例，多了一条端到端用例）。
@@ -7283,7 +7283,7 @@ Expected: `330 passed`（少了一条 Raman 动作目录的旧用例，多了一
 Run: `cd E:/github_project/SpecLabOS/frontend && npm run build`
 Expected: 最后一行是 `✓ built in …`，没有 `error`。如果报 `'executeCameraFocus' is not defined` 或 `is not exported`，说明还有地方在用旧函数，按报错的文件改掉。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
@@ -7307,7 +7307,7 @@ git commit -m "Raman 切换到设备网关，移除平台里的专属代码" -m 
 - Consumes: 前面十个任务的全部行为。
 - Produces: 无代码。`device-gateway/README.md` 是以后写设备包、迁移现有设备的操作手册。
 
-- [ ] **Step 1: 写网关的 README**
+- [x] **Step 1: 写网关的 README**
 
 新建 `device-gateway/README.md`：
 
@@ -7489,7 +7489,7 @@ device-gateway/
 ```
 ````
 
-- [ ] **Step 2: 更新根目录 README**
+- [x] **Step 2: 更新根目录 README**
 
 打开根目录 `README.md`，做三处改动。
 
@@ -7519,7 +7519,7 @@ device-gateway/
 编写设备包、把现有设备迁进网关的说明见 [device-gateway/README.md](device-gateway/README.md)。
 ```
 
-- [ ] **Step 3: 检查文档与实际一致**
+- [x] **Step 3: 检查文档与实际一致**
 
 Run: `cd E:/github_project/SpecLabOS && grep -n "camera-focus\|executeCameraFocus" -r backend/app frontend/src README.md device-gateway/README.md`
 Expected: 没有输出（旧接口和旧函数在代码与文档里都不再出现）。
@@ -7527,7 +7527,7 @@ Expected: 没有输出（旧接口和旧函数在代码与文档里都不再出�
 Run: `cd E:/github_project/SpecLabOS && grep -c "tasks/run" README.md`
 Expected: `2`（接口状态一节与设备网关一节各一处）。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 cd E:/github_project/SpecLabOS
