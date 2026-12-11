@@ -92,8 +92,8 @@ export default function CanvasNode({ id, type, data, selected }) {
           </button>
         )}
       </div>
-      {nodeIssues.map((issue) => (
-        <div key={`${issue.node_id}-${issue.field}`} className="sa-canvas-node__issue">
+      {nodeIssues.map((issue, index) => (
+        <div key={`${issue.node_id}-${issue.field}-${index}`} className="sa-canvas-node__issue">
           {issue.message}
         </div>
       ))}

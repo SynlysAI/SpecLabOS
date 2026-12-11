@@ -9,10 +9,10 @@ import {
   isTaskNode,
 } from "./deviceCanvasNodes";
 import RamanCaptureField from "./RamanCaptureField";
+import { MAX_WAIT_SECONDS } from "./deviceCanvasModel";
 import { setPath } from "./valueUtils";
 
 const FULL_WIDTH = { width: "100%" };
-const MAX_WAIT_SECONDS = 86400;
 const MAX_TASK_TIMEOUT_SECONDS = 604800;
 
 /**
@@ -108,7 +108,7 @@ export default function CapabilityNodeForm({
             min={1}
             max={MAX_WAIT_SECONDS}
             value={safe.waitSeconds ?? WAIT_SECONDS_DEFAULT}
-            onChange={(value) => set("waitSeconds", value)}
+            onChange={(value) => set("waitSeconds", value ?? undefined)}
             style={FULL_WIDTH}
           />
         </Field>
@@ -135,13 +135,24 @@ export default function CapabilityNodeForm({
         <>
           <div className="dc-group-title">任务参数</div>
           {catalog?.info_available === false ? (
-            <Field label="params">
-              <JsonField
-                value={safe.params?.params}
-                onChange={(value) => setParam("params", value)}
-                disabled={disabled}
-              />
-            </Field>
+            <>
+              <Field label="任务类型">
+                <Input
+                  size="small"
+                  disabled={disabled}
+                  value={safe.params?.task_type ?? ""}
+                  placeholder="设备信息暂不可用，请填写任务类型标识"
+                  onChange={(event) => setParam("task_type", event.target.value)}
+                />
+              </Field>
+              <Field label="params">
+                <JsonField
+                  value={safe.params?.params}
+                  onChange={(value) => setParam("params", value)}
+                  disabled={disabled}
+                />
+              </Field>
+            </>
           ) : taskType ? (
             <SchemaFields
               schema={taskType.params_schema}
@@ -179,7 +190,7 @@ export default function CapabilityNodeForm({
               size="small"
               disabled={disabled}
               value={safe.params?.remark ?? ""}
-              onChange={(event) => set("remark", event.target.value)}
+              onChange={(event) => setParam("remark", event.target.value)}
             />
           </Field>
           <div className="dc-group-title">等待策略</div>
@@ -197,7 +208,7 @@ export default function CapabilityNodeForm({
               disabled={disabled || !waitForDone}
               min={1}
               value={safe.params?.poll_interval_seconds ?? 5}
-              onChange={(value) => setParam("poll_interval_seconds", value)}
+              onChange={(value) => setParam("poll_interval_seconds", value ?? undefined)}
               style={FULL_WIDTH}
             />
           </Field>
@@ -208,7 +219,7 @@ export default function CapabilityNodeForm({
               min={1}
               max={MAX_TASK_TIMEOUT_SECONDS}
               value={safe.params?.timeout_seconds ?? 3600}
-              onChange={(value) => setParam("timeout_seconds", value)}
+              onChange={(value) => setParam("timeout_seconds", value ?? undefined)}
               style={FULL_WIDTH}
             />
           </Field>

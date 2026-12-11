@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Button, Col, Input, InputNumber, Row, Segmented, Space } from "antd";
 import { LoadingOutlined } from "@ant-design/icons";
 import { useCanvasActions } from "../canvasKit/canvasContext";
@@ -45,15 +45,32 @@ export default function RamanCaptureField({ value, onChange, disabled = false })
   const [focusing, setFocusing] = useState(false);
   const [focusResult, setFocusResult] = useState(null);
 
+  // 值为空时把默认采集参数和回调地址写回，保证默认值会随节点保存并下发；只在挂载时补，后续以用户输入为准。
+  useEffect(() => {
+    if (disabled) {
+      return;
+    }
+    if (current && Object.keys(current).length > 0) {
+      return;
+    }
+    onChange({ ...DEFAULTS, callback_url: CALLBACK_URL });
+  }, []);
+
   /**
    * 更新一个采集参数，同时补齐默认值与回调地址。
    *
    * Args:
    *     name: 参数名。
-   *     next: 新值。
+   *     next: 新值；清空（null/undefined）时删掉这个键而不是存空值。
    */
   function setField(name, next) {
-    onChange({ ...DEFAULTS, ...current, [name]: next, callback_url: CALLBACK_URL });
+    const merged = { ...DEFAULTS, ...current };
+    if (next === null || next === undefined) {
+      delete merged[name];
+    } else {
+      merged[name] = next;
+    }
+    onChange({ ...merged, callback_url: CALLBACK_URL });
   }
 
   /** 编排时试对焦：直接调设备的镜头对焦接口，不影响画布内容。 */
@@ -84,7 +101,12 @@ export default function RamanCaptureField({ value, onChange, disabled = false })
           { label: "表单输入", value: "form" },
           { label: "JSON 输入", value: "json" },
         ]}
-        onChange={setMode}
+        onChange={(nextMode) => {
+          setMode(nextMode);
+          if (nextMode === "form" && !disabled) {
+            onChange({ ...DEFAULTS, ...current, callback_url: CALLBACK_URL });
+          }
+        }}
       />
       <Space direction="vertical" size={8} style={{ width: "100%", marginTop: 8 }}>
         {mode === "form" ? (

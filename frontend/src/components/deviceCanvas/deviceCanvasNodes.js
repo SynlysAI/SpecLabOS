@@ -87,6 +87,15 @@ export function isTaskNode(catalog, data) {
  * Returns:
  *     默认值组成的对象。
  */
+/**
+ * 取参数定义里带默认值的字段。
+ *
+ * Args:
+ *     schema: JSON Schema。
+ *
+ * Returns:
+ *     默认值组成的对象。
+ */
 function schemaDefaults(schema) {
   const defaults = {};
   Object.entries(schema?.properties || {}).forEach(([name, definition]) => {
@@ -97,6 +106,18 @@ function schemaDefaults(schema) {
   return defaults;
 }
 
+/**
+ * 构造能力节点的节点数据。
+ *
+ * Args:
+ *     catalog: 设备能力目录。
+ *     action: 动作定义，可为空。
+ *     displayName: 卡片上显示的步骤名称。
+ *     params: 参数初值。
+ *
+ * Returns:
+ *     能力节点的节点数据。
+ */
 function createCapabilityData(catalog, action, displayName, params) {
   return {
     deviceKey: catalog?.device_key || "",
@@ -107,6 +128,17 @@ function createCapabilityData(catalog, action, displayName, params) {
   };
 }
 
+/**
+ * 构造任务节点的节点数据：参数里带任务类型、任务参数与等待策略的默认值。
+ *
+ * Args:
+ *     catalog: 设备能力目录。
+ *     action: 下发任务的动作定义，可为空。
+ *     taskType: 任务类型定义，可为空。
+ *
+ * Returns:
+ *     任务节点的节点数据。
+ */
 function createTaskData(catalog, action, taskType) {
   return createCapabilityData(
     catalog,
@@ -124,6 +156,18 @@ function createTaskData(catalog, action, taskType) {
   );
 }
 
+/**
+ * 按动作定义构造节点库条目，参数初值取自参数定义里的默认值。
+ *
+ * Args:
+ *     catalog: 设备能力目录。
+ *     action: 动作定义。
+ *     icon: 条目图标名。
+ *     color: 条目强调色。
+ *
+ * Returns:
+ *     节点库条目。
+ */
 function actionItem(catalog, action, icon, color) {
   return {
     key: action.action_key,

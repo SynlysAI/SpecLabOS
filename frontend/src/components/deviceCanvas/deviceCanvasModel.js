@@ -1,5 +1,10 @@
 import * as kit from "../canvasKit/graphRules";
-import { DEVICE_CANVAS_FORMAT, findAction, isTaskNode } from "./deviceCanvasNodes";
+import {
+  DEVICE_CANVAS_FORMAT,
+  WAIT_SECONDS_DEFAULT,
+  findAction,
+  isTaskNode,
+} from "./deviceCanvasNodes";
 
 /** 等待时长的上限（秒）。 */
 export const MAX_WAIT_SECONDS = 86400;
@@ -18,7 +23,7 @@ export function isDeviceActionType(type) {
 }
 
 /**
- * 计算下一个步骤编号：已有编号的最大值加一，删掉的编号不复用。
+ * 计算下一个步骤编号：已有编号的最大值加一。
  *
  * Args:
  *     nodes: 画布节点列表。
@@ -52,12 +57,25 @@ export function createDeviceCanvasModel(deviceKey) {
     canConnect: kit.canConnect,
     applyConnection: kit.applyConnection,
     chainOrder: (nodes, edges) => kit.chainOrder(nodes, edges, isDeviceActionType),
+    /**
+     * 在链路末尾插入新节点，节点 ID 就是步骤 ID。
+     *
+     * Args:
+     *     nodes: 画布节点列表。
+     *     edges: 画布连线列表。
+     *     type: 节点类型。
+     *     position: 落点坐标。
+     *     data: 节点库预置的节点数据，可为空。
+     *
+     * Returns:
+     *     含 nodes 与 edges 的新对象。
+     */
     insertNode(nodes, edges, type, position, data) {
       const node = {
         id: `step-${nextStepNumber(nodes)}`,
         type,
         position,
-        data: data || (type === "wait" ? { waitSeconds: 10 } : {}),
+        data: data || (type === "wait" ? { waitSeconds: WAIT_SECONDS_DEFAULT } : {}),
       };
       return kit.insertNodeAtEnd(nodes, edges, node, isDeviceActionType);
     },
@@ -88,6 +106,12 @@ export function createDeviceCanvasModel(deviceKey) {
 
 /**
  * 判断参数值算不算没填。
+ *
+ * Args:
+ *     value: 参数值。
+ *
+ * Returns:
+ *     没填时为 true；空数组和空对象也算没填，与服务端口径一致。
  */
 function isEmpty(value) {
   if (value === undefined || value === null) {
@@ -98,6 +122,9 @@ function isEmpty(value) {
   }
   if (Array.isArray(value)) {
     return value.length === 0;
+  }
+  if (typeof value === "object") {
+    return Object.keys(value).length === 0;
   }
   return false;
 }
@@ -137,15 +164,11 @@ export function localValidate(nodes, edges, catalog) {
       const action = findAction(catalog, data.actionKey);
       if (!action) {
         issues.push({ node_id: node.id, field: "actionKey", message: "请选择设备能力" });
-      } else if (
-        isTaskNode(catalog, data) &&
-        catalog?.info_available !== false &&
-        isEmpty(data.params?.task_type)
-      ) {
+      } else if (isTaskNode(catalog, data) && isEmpty(data.params?.task_type)) {
         issues.push({
           node_id: node.id,
           field: "params.task_type",
-          message: "请选择任务类型",
+          message: "请填写任务类型",
         });
       } else {
         (action.parameter_schema?.required || []).forEach((name) => {
