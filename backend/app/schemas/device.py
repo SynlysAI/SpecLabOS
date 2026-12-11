@@ -60,6 +60,14 @@ class DeviceActionListResponse(BaseModel):
     items: list[DeviceActionItem] = Field(default_factory=list)
 
 
+class DeviceTaskRunRequest(BaseModel):
+    """同步执行一个设备任务的请求。"""
+
+    task_type: str = Field(min_length=1)
+    params: dict = Field(default_factory=dict)
+    timeout_seconds: float = Field(default=60, gt=0, le=600)
+
+
 class CameraFocusRequest(BaseModel):
     """镜头对焦请求参数。"""
 
