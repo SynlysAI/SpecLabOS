@@ -48,6 +48,7 @@ npm run dev
   - `GET`、`POST /api/workflow-runs`（列表；基于模板创建运行）
   - `GET /api/workflow-runs/{run_id}`
   - `POST /api/workflow-runs/{run_id}/data-bindings`、`DELETE /api/workflow-runs/{run_id}/data-bindings/{file_id}`
+  - `POST /api/devices/{device_key}/tasks/run`（同步执行一个任务到结束，界面上的按钮用）
 - 其它：`GET /api/devices`、`GET /api/logs`、`POST /api/workflows`（即编即跑的旧接口，保留）
 
 ## SmartAccess 接入
@@ -99,6 +100,8 @@ API 接入的设备也能用画布编排：选一台设备，把它的能力拖�
 
 按《实验室设备接入 API 标准》（SLS-PR-01，正文在 [SmartLabStandards](https://github.com/SynlysAI/SmartLabStandards/blob/main/protocols/device-access-api-standard.md) 仓库）实现的设备，只需要加一份配置，不用写设备模块。
 
+设备自己没有实现这套标准时，走设备网关：网关把每台设备包成标准接口，平台只认标准接口，见下面的「设备网关」一节。
+
 1. 复制 `backend/app/device_integrations/_standard_api_template/device.yaml` 到 `backend/app/device_integrations/<设备目录>/device.yaml`，填好 `vendor`、`category` 和实例信息。
 2. 设备的真实地址放在不入库的 `config/devices.yaml` 里（`devices.items.<设备ID>.endpoints.base_url`），令牌放在环境变量里，变量名写在 `auth_token_env`。
 3. 重启后端，设备出现在选设备窗口，平台会按 vendor 自动登记一组标准能力（`task_create`、`task_status`、`task_results` 等）。同一个 `vendor` 可以对应多台设备，各台设备的 `category` 可以不同。
@@ -109,6 +112,16 @@ API 接入的设备也能用画布编排：选一台设备，把它的能力拖�
 cd backend
 conda run -n SpecLabOS python -m mock_devices.standard_device --port 8021
 ```
+
+## 设备网关
+
+没按《实验室设备接入 API 标准》实现的设备，通过设备网关接入：网关把每台设备包成标准接口，平台只认标准接口。一台设备一个设备包，新增设备只动网关，不改平台代码。
+
+- 启动：按 `device-gateway/config/gateway.example.yaml` 准备好配置后，`cd device-gateway && conda run -n SpecLabOS python main.py`，默认监听 8030 端口。
+- 平台配置：`config.yaml` 里加 `gateway.url`、`gateway.token_env`、`gateway.sync_interval_seconds`；后端启动后自动从网关发现设备。
+- 接口：每台设备一个标准入口 `/d/{device_id}/api/v1/…`；网关级 `GET /api/v1/devices` 与 `GET /api/v1/health`。
+
+编写设备包、把现有设备迁进网关的说明见 [device-gateway/README.md](device-gateway/README.md)。
 
 ## SmartDataHub 数据入库
 
