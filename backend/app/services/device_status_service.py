@@ -608,7 +608,8 @@ class DeviceStatusService:
             return f"状态接口已响应，状态: {status}"
         return "状态接口已响应"
 
-    def _refresh_standard_device(self, device: DeviceResource) -> None:
+    @staticmethod
+    def _refresh_standard_device(device: DeviceResource) -> None:
         """按标准接口读取设备状态。
 
         Args:
@@ -617,7 +618,7 @@ class DeviceStatusService:
         spec = StatusProbeSpec(
             "standard.device_status",
             source="standard_api",
-            timeout_seconds=self._standard_status_timeout(device.device_id),
+            timeout_seconds=DeviceStatusService._standard_status_timeout(device.device_id),
         )
         try:
             client = build_standard_client(device.device_id)
@@ -627,16 +628,17 @@ class DeviceStatusService:
                 device.connection_status = "online"
                 device.execution_status = "error"
                 device.data_status = "unknown"
+                device.maintenance_status = "available"
                 device.status_sources = [spec.source, spec.capability_key]
                 device.status_message = f"设备状态接口认证失败：{exc.message}"
             else:
-                self._mark_offline(
+                DeviceStatusService._mark_offline(
                     device,
                     f"设备状态接口不可达：{exc.message}",
                     spec,
                 )
             return
-        self._mark_connected(device, result, spec)
+        DeviceStatusService._mark_connected(device, result, spec)
         status = str(result.get("status") or "").upper()
         if status == "MAINTENANCE":
             device.maintenance_status = "maintenance"

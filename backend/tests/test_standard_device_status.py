@@ -105,3 +105,22 @@ def test_standard_device_auth_failure_is_reported(monkeypatch) -> None:
     assert device.connection_status == "online"
     assert device.execution_status == "error"
     assert "认证失败" in device.status_message
+
+
+def test_auth_failure_clears_stale_maintenance_status(monkeypatch) -> None:
+    """认证失败时清掉上一轮留下的维护标记。"""
+    client = FakeClient(
+        error=StandardApiError("设备认证失败或无权限，请检查设备令牌", code=40101, http_status=401)
+    )
+    monkeypatch.setattr(
+        device_status_service,
+        "build_standard_client",
+        lambda device_id: client,
+    )
+    device = _device()
+    device.maintenance_status = "maintenance"
+
+    DeviceStatusService().refresh_device(device)
+
+    assert device.maintenance_status == "available"
+    assert device.execution_status == "error"
