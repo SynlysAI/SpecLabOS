@@ -12,12 +12,14 @@ from app.adapters.standard_api_config import (
 )
 from app.core.config import get_settings
 from app.device_integrations import _load_integration_config
+from app.devices import load_builtin_devices
 from app.devices.registry import (
     get_capability,
     get_device,
     unregister_capability,
     unregister_device,
 )
+from app.services.device_service import DeviceService
 
 DEVICE_ID = "通用-演示实验室-示例光谱仪-01"
 
@@ -59,21 +61,26 @@ instances:
 """
 
 
-def _load(tmp_path: Path, content: str = DEVICE_YAML) -> None:
+def _load(tmp_path: Path, content: str = DEVICE_YAML, directory: str = "demo_spectrometer") -> None:
     """把设备定义写进临时目录并加载。"""
-    integration_dir = tmp_path / "demo_spectrometer"
-    integration_dir.mkdir()
+    integration_dir = tmp_path / directory
+    integration_dir.mkdir(parents=True)
     (integration_dir / "device.yaml").write_text(content, encoding="utf-8")
     _load_integration_config(integration_dir)
 
 
-def _cleanup() -> None:
+def _cleanup(device_id: str = DEVICE_ID) -> None:
     """清掉本测试登记的设备、能力和配置，不影响其他测试。"""
-    unregister_device(DEVICE_ID)
+    unregister_device(device_id)
     for action in STANDARD_ACTIONS:
         unregister_capability(f"{VENDOR}.{action}")
-    unregister_standard_device(DEVICE_ID)
-    get_settings().devices.items.pop(DEVICE_ID, None)
+    unregister_standard_device(device_id)
+    get_settings().devices.items.pop(device_id, None)
+
+
+def _standard_action_keys() -> list[str]:
+    """该厂商全部标准能力键，顺序同 STANDARD_ACTIONS。"""
+    return [f"{VENDOR}.{action}" for action in STANDARD_ACTIONS]
 
 
 def test_standard_integration_registers_device_capabilities_and_client(
@@ -175,3 +182,62 @@ def test_builtin_registry_counts_are_untouched_by_template_directory() -> None:
     names = [path.name for path in _iter_integration_dirs()]
 
     assert "_standard_api_template" not in names
+
+
+def test_devices_of_same_vendor_each_keep_all_actions(tmp_path) -> None:
+    """同一厂商的两份定义分类不同时，两台设备的能力目录都不会变空。"""
+    washer_id = DEVICE_ID.replace("光谱仪", "清洗机")
+    try:
+        _load(tmp_path / "spectrometer")
+        _load(
+            tmp_path / "washer",
+            DEVICE_YAML.replace("光谱仪", "清洗机"),
+            directory="demo_washer",
+        )
+
+        keys = [
+            capability.capability_key
+            for capability in DeviceService().list_actions(DEVICE_ID)
+        ]
+        washer_keys = [
+            capability.capability_key
+            for capability in DeviceService().list_actions(washer_id)
+        ]
+
+        assert keys == _standard_action_keys()
+        assert washer_keys == _standard_action_keys()
+    finally:
+        _cleanup()
+        _cleanup(washer_id)
+
+
+def test_instance_category_override_keeps_standard_actions(tmp_path) -> None:
+    """实例上覆盖分类后，设备仍然拿得到该厂商的标准能力。"""
+    overridden = DEVICE_YAML.replace("    location: A-101", "    location: A-101\n    category: 演示实验室光谱仪")
+    try:
+        _load(tmp_path, overridden)
+
+        keys = [
+            capability.capability_key
+            for capability in DeviceService().list_actions(DEVICE_ID)
+        ]
+
+        assert keys == _standard_action_keys()
+    finally:
+        _cleanup()
+
+
+def test_standard_device_in_legacy_category_lists_only_standard_actions(tmp_path) -> None:
+    """标准设备的分类与历史设备重名时，目录里只有它自己的标准能力。"""
+    load_builtin_devices()
+    try:
+        _load(tmp_path, DEVICE_YAML.replace("category: 光谱仪", "category: 拉曼光谱仪"))
+
+        keys = [
+            capability.capability_key
+            for capability in DeviceService().list_actions(DEVICE_ID)
+        ]
+
+        assert keys == _standard_action_keys()
+    finally:
+        _cleanup()

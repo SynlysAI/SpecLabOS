@@ -5,6 +5,7 @@ from typing import Any
 
 from app.core.config import get_settings
 from app.devices.registry import (
+    get_capability,
     get_device,
     list_capabilities_by_category,
     list_devices,
@@ -90,10 +91,12 @@ class DeviceService:
         if device.adapter_type == "smartaccess":
             return self._list_smartaccess_actions(device_key)
         if device.capabilities:
+            # 登记时写明了能力清单的设备按键取，不按分类：标准设备的分类可能与
+            # 历史设备重名，同一厂商的多台设备也各有各的分类
             return [
-                cap for cap in list_capabilities_by_category(device.category)
-                if cap.capability_key in device.capabilities
-                and cap.step_mode != "hidden"
+                capability
+                for capability in (get_capability(key) for key in device.capabilities)
+                if capability is not None and capability.step_mode != "hidden"
             ]
         return [
             cap for cap in list_capabilities_by_category(device.category)

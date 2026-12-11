@@ -14,7 +14,10 @@ from app.adapters.standard_api_config import (
     StandardDeviceSpec,
     register_standard_device,
 )
-from app.adapters.standard_capabilities import standard_capability_definitions
+from app.adapters.standard_capabilities import (
+    standard_capability_definitions,
+    standard_capability_keys,
+)
 from app.core.config import DeviceItemSettings, get_settings
 from app.devices.registry import register_capability, register_device
 from app.domain.device import DeviceResource
@@ -82,6 +85,11 @@ def _load_integration_config(integration_dir: Path) -> None:
             config_file,
         )
         return
+    # 标准设备的能力键是 {vendor}.{动作}，登记时就挂到设备上，取能力时按键匹配：
+    # 同一厂商的多台设备各有分类，分类还可能与历史设备重名，按分类取会取错或取空
+    default_capabilities = (
+        standard_capability_keys(vendor) if is_standard else list(capabilities)
+    )
 
     for device_id, instance_config in instances.items():
         if not isinstance(instance_config, dict):
@@ -92,7 +100,7 @@ def _load_integration_config(integration_dir: Path) -> None:
             device_type,
             category,
             adapter_type,
-            capabilities,
+            default_capabilities,
         ))
         _register_instance_settings(str(device_id), instance_config)
         if is_standard:
