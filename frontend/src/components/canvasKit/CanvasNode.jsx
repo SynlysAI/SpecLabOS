@@ -1,25 +1,28 @@
 import React from "react";
 import { Handle, Position } from "@xyflow/react";
 import { CloseOutlined } from "@ant-design/icons";
-import NodeIcon from "./nodeIcons";
-import StepNodeForm from "./StepNodeForm";
-import { NODE_META, describeNode } from "./nodeLibrary";
+import NodeIcon from "./icons";
 import { useCanvasActions } from "./canvasContext";
 
+const DEFAULT_META = { label: "", kind: "action", color: "#0d4f8c" };
+
 /**
- * 画布节点卡片：起止节点显示为胶囊；动作节点未展开时显示标题与参数说明，展开后显示表单。
- * 卡片的强调色（头部浅色底、连接点描边、选中描边）取自动作所属的分组。
+ * 通用节点卡片：起止节点显示为胶囊；动作节点未展开时显示标题与参数摘要，展开后显示登记的参数表单。
+ * 卡片的强调色（头部浅色底、连接点描边、选中描边）取自节点登记项的 color。
  *
  * React Flow 会传入 id、type、data、selected。
  *
  * Returns:
  *     节点卡片元素。
  */
-export default function StepNode({ id, type, data, selected }) {
+export default function CanvasNode({ id, type, data, selected }) {
   const actions = useCanvasActions() || {};
-  const meta = NODE_META[type] || { label: type, kind: "action", color: "#0d4f8c" };
+  const meta = (actions.getNodeMeta && actions.getNodeMeta(type)) || {
+    ...DEFAULT_META,
+    label: type,
+  };
   const readOnly = Boolean(actions.readOnly);
-  const color = meta.color || "#0d4f8c";
+  const color = meta.color || DEFAULT_META.color;
 
   if (meta.kind === "terminal") {
     return (
@@ -40,7 +43,9 @@ export default function StepNode({ id, type, data, selected }) {
   }
 
   const nodeIssues = (actions.issues || []).filter((issue) => issue.node_id === id);
-  const { title, detail } = describeNode(type, data);
+  const { title, detail } = meta.summarize
+    ? meta.summarize(data, type)
+    : { title: meta.label, detail: "" };
   const className = [
     "sa-canvas-node",
     selected ? "is-selected" : "",
@@ -64,7 +69,14 @@ export default function StepNode({ id, type, data, selected }) {
             {detail}
           </span>
         </span>
-        {data.seq ? <span className="sa-canvas-node__seq">{data.seq}</span> : null}
+        {data.seq || meta.showId ? (
+          <span
+            className="sa-canvas-node__seq"
+            title={meta.showId && !data.seq ? `步骤 ID：${id}` : ""}
+          >
+            {data.seq || id}
+          </span>
+        ) : null}
         {!readOnly && (
           <button
             type="button"
@@ -85,19 +97,20 @@ export default function StepNode({ id, type, data, selected }) {
           {issue.message}
         </div>
       ))}
-      {selected && (
+      {selected && meta.FormComponent ? (
         <div
           className="nodrag nowheel sa-canvas-node__form"
           onClick={(event) => event.stopPropagation()}
         >
-          <StepNodeForm
+          <meta.FormComponent
             type={type}
             data={data}
             disabled={readOnly}
+            previousNodes={actions.getPreviousNodes ? actions.getPreviousNodes(id) : []}
             onChange={(patch) => actions.updateNodeData(id, patch)}
           />
         </div>
-      )}
+      ) : null}
       <Handle type="source" position={Position.Right} className="sa-canvas-handle" />
     </div>
   );

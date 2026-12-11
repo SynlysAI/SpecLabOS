@@ -20,64 +20,54 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import StepNode from "./StepNode";
+import CanvasNode from "./CanvasNode";
 import { CanvasActionsContext } from "./canvasContext";
-import {
-  LAYOUT_GAP,
-  NODE_MIME,
-  applyConnection,
-  applyDeletion,
-  applySeq,
-  autoLayout,
-  buildInitialFlow,
-  canConnect,
-  graphToFlow,
-  insertNodeAtEnd,
-  removeNode,
-  serializeGraph,
-} from "./canvasModel";
-import { NODE_META, isActionType } from "./nodeLibrary";
+import { LAYOUT_GAP, LAYOUT_Y, NODE_MIME } from "./graphRules";
 
-const NODE_TYPES = Object.fromEntries(
-  [
-    "start",
-    "end",
-    "click",
-    "double_click",
-    "type",
-    "hotkey",
-    "press_enter",
-    "ocr",
-    "wait",
-  ].map((type) => [type, StepNode])
-);
-
-/** 连线：平滑曲线加流动虚线和箭头（与参考画板一致）。 */
+/** 连线：平滑曲线加流动虚线和箭头。 */
 const DEFAULT_EDGE_OPTIONS = {
   animated: true,
   markerEnd: { type: MarkerType.ArrowClosed, color: "#a9b4c4", width: 18, height: 18 },
 };
 
 /**
- * 小地图里的节点颜色：起止用强调色，动作取所属分组的颜色。
+ * 解析拖入画布的节点库数据：JSON 里带 type 与 data，否则整段文本就是节点类型。
  *
  * Args:
- *     node: 画布节点。
+ *     raw: dataTransfer 里的文本。
  *
  * Returns:
- *     颜色值。
+ *     含 type 与 data 的对象。
  */
-function minimapNodeColor(node) {
-  return NODE_META[node.type]?.color || "#94a3b8";
+function parseDragPayload(raw) {
+  if (raw && raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      return { type: parsed.type, data: parsed.data };
+    } catch (error) {
+      return { type: "", data: undefined };
+    }
+  }
+  return { type: raw, data: undefined };
 }
 
 const CanvasEditorInner = forwardRef(function CanvasEditorInner(
-  { deviceId, initialGraph, readOnly, anchors, viewImages, issues, onChange },
+  {
+    nodeTypes,
+    nodeMeta,
+    model,
+    initialGraph,
+    readOnly,
+    contextValue,
+    issues,
+    onChange,
+    mimeType = NODE_MIME,
+  },
   ref
 ) {
   const initial = useMemo(
-    () => (initialGraph ? graphToFlow(initialGraph) : buildInitialFlow()),
-    [initialGraph]
+    () => (initialGraph ? model.graphToFlow(initialGraph) : model.buildInitialFlow()),
+    [initialGraph, model]
   );
   const [nodes, setNodes, onNodesChange] = useNodesState(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initial.edges);
@@ -86,9 +76,9 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   onChangeRef.current = onChange;
 
   useEffect(() => {
-    setNodes((current) => applySeq(current, edges));
-    onChangeRef.current?.(serializeGraph(deviceId, nodes, edges));
-  }, [nodes, edges, deviceId, setNodes]);
+    setNodes((current) => model.applySeq(current, edges));
+    onChangeRef.current?.(model.serialize(nodes, edges));
+  }, [nodes, edges, model, setNodes]);
 
   /**
    * 同一时刻只展开一个节点（展开即选中）。React Flow 在按下和开始拖动时也会自己改选中态，
@@ -119,37 +109,30 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   const onPaneClick = useCallback(() => setExpandedId(null), []);
 
   /**
-   * 在指定位置添加节点；未指定位置时新节点落在结束节点原来的位置，
-   * 结束节点右移（由 insertNodeAtEnd 完成）。
+   * 在指定位置添加节点；未指定位置时新节点落在结束节点原来的位置。
    *
    * Args:
-   *     type: 动作类型。
+   *     type: 节点类型。
    *     position: 坐标，可为空。
+   *     data: 节点库预置的节点数据，可为空。
    */
   const addNode = useCallback(
-    (type, position) => {
-      if (!isActionType(type)) {
+    (type, position, data) => {
+      if (!model.isActionType(type)) {
         return;
       }
       const endNode = nodes.find((node) => node.type === "end");
       const spot = position || {
         x: endNode?.position?.x ?? LAYOUT_GAP,
-        y: endNode?.position?.y ?? 200,
+        y: endNode?.position?.y ?? LAYOUT_Y,
       };
-      const next = insertNodeAtEnd(nodes, edges, type, spot);
+      const next = model.insertNode(nodes, edges, type, spot, data);
       setNodes(next.nodes);
       setEdges(next.edges);
     },
-    [nodes, edges, setNodes, setEdges]
+    [nodes, edges, model, setNodes, setEdges]
   );
 
-  /**
-   * 更新一个节点的数据。
-   *
-   * Args:
-   *     nodeId: 节点 ID。
-   *     patch: 数据补丁。
-   */
   const updateNodeData = useCallback(
     (nodeId, patch) => {
       setNodes((current) =>
@@ -161,19 +144,13 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
     [setNodes]
   );
 
-  /**
-   * 删除一个动作节点并接回前后节点。
-   *
-   * Args:
-   *     nodeId: 节点 ID。
-   */
   const removeNodeById = useCallback(
     (nodeId) => {
-      const next = removeNode(nodes, edges, nodeId);
+      const next = model.removeNode(nodes, edges, nodeId);
       setNodes(next.nodes);
       setEdges(next.edges);
     },
-    [nodes, edges, setNodes, setEdges]
+    [nodes, edges, model, setNodes, setEdges]
   );
 
   /**
@@ -187,14 +164,14 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
    */
   const onConnect = useCallback(
     (connection) => {
-      const verdict = canConnect(nodes, edges, connection);
+      const verdict = model.canConnect(nodes, edges, connection);
       if (!verdict.ok) {
         message.info(verdict.reason);
         return;
       }
-      setEdges((current) => applyConnection(current, connection));
+      setEdges((current) => model.applyConnection(current, connection));
     },
-    [nodes, edges, setEdges]
+    [nodes, edges, model, setEdges]
   );
 
   /**
@@ -208,12 +185,12 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
    */
   const onBeforeDelete = useCallback(
     (deletion) => {
-      const next = applyDeletion(nodes, edges, deletion);
+      const next = model.applyDeletion(nodes, edges, deletion);
       setNodes(next.nodes);
       setEdges(next.edges);
       return false;
     },
-    [nodes, edges, setNodes, setEdges]
+    [nodes, edges, model, setNodes, setEdges]
   );
 
   /**
@@ -225,50 +202,64 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   const onDrop = useCallback(
     (event) => {
       event.preventDefault();
-      const type = event.dataTransfer.getData(NODE_MIME);
-      if (readOnly || !isActionType(type)) {
+      const payload = parseDragPayload(event.dataTransfer.getData(mimeType));
+      if (readOnly || !model.isActionType(payload.type)) {
         return;
       }
-      addNode(type, screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+      addNode(
+        payload.type,
+        screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+        payload.data
+      );
     },
-    [addNode, readOnly, screenToFlowPosition]
+    [addNode, mimeType, model, readOnly, screenToFlowPosition]
+  );
+
+  /** 链上排在指定节点之前的动作节点，供表单里的参数引用使用。 */
+  const getPreviousNodes = useCallback(
+    (nodeId) => {
+      const { order } = model.chainOrder(nodes, edges);
+      const index = order.findIndex((node) => node.id === nodeId);
+      return index > 0 ? order.slice(0, index) : [];
+    },
+    [nodes, edges, model]
   );
 
   useImperativeHandle(
     ref,
     () => ({
       addNode,
-      autoLayout: () => setNodes((current) => autoLayout(current, edges)),
+      autoLayout: () => setNodes((current) => model.autoLayout(current, edges)),
       fitView: (options) => fitView(options),
       focusNode: (nodeId) => {
         setExpandedId(nodeId);
         fitView({ nodes: [{ id: nodeId }], duration: 400, maxZoom: 1 });
       },
     }),
-    [addNode, edges, fitView, setNodes]
+    [addNode, edges, fitView, model, setNodes]
   );
 
-  const contextValue = useMemo(
+  const actions = useMemo(
     () => ({
       updateNodeData,
       removeNode: removeNodeById,
       issues: issues || [],
       readOnly: Boolean(readOnly),
-      anchors: anchors || null,
-      viewImages: viewImages || {},
+      getPreviousNodes,
+      ...(contextValue || {}),
     }),
-    [updateNodeData, removeNodeById, issues, readOnly, anchors, viewImages]
+    [updateNodeData, removeNodeById, issues, readOnly, getPreviousNodes, contextValue]
   );
 
   return (
-    <CanvasActionsContext.Provider value={contextValue}>
+    <CanvasActionsContext.Provider value={actions}>
       <div className="sa-canvas-flow">
         <ReactFlow
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
-          nodeTypes={NODE_TYPES}
+          nodeTypes={nodeTypes}
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           onConnect={onConnect}
           onNodeClick={onNodeClick}
@@ -291,13 +282,35 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
         >
           <Background variant="dots" gap={22} size={1.6} color="#c4ccd8" />
           <Controls showInteractive={false} />
-          <MiniMap nodeColor={minimapNodeColor} nodeStrokeRadius={3} maskColor="rgb(244, 246, 248, 0.72)" />
+          <MiniMap
+            nodeColor={(node) => nodeMeta?.[node.type]?.color || "#94a3b8"}
+            nodeStrokeRadius={3}
+            maskColor="rgb(244, 246, 248, 0.72)"
+          />
         </ReactFlow>
       </div>
     </CanvasActionsContext.Provider>
   );
 });
 
+/**
+ * 通用画布编辑器：图规则、节点登记项与节点间共享的信息由外部传入。
+ *
+ * Args:
+ *     props.nodeTypes: 节点类型到渲染组件的映射。
+ *     props.nodeMeta: 节点登记项，键是节点类型。
+ *     props.model: 图规则函数集合。
+ *     props.initialGraph: 打开时还原的画布 JSON；为空时新建一张空画布。
+ *     props.readOnly: 只读时为 true。
+ *     props.contextValue: 节点表单可以读到的附加信息。
+ *     props.issues: 校验问题列表。
+ *     props.onChange: 画布内容变化回调，参数是序列化后的画布 JSON。
+ *     props.mimeType: 拖拽时写入 dataTransfer 的类型标识。
+ *     ref: 命令句柄，提供 addNode、autoLayout、fitView、focusNode。
+ *
+ * Returns:
+ *     画布编辑器元素。
+ */
 const CanvasEditor = forwardRef(function CanvasEditor(props, ref) {
   return (
     <ReactFlowProvider>

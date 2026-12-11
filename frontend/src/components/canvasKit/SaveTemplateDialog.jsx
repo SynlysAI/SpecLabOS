@@ -30,7 +30,7 @@ function slugify(name) {
  * Returns:
  *     建议的下一个版本。
  */
-function bumpVersion(version) {
+export function bumpVersion(version) {
   const parts = String(version || "").split(".");
   if (parts.length === 3 && parts.every((part) => /^\d+$/.test(part))) {
     parts[2] = String(Number(parts[2]) + 1);
@@ -47,6 +47,8 @@ function bumpVersion(version) {
  *     props.isNew: 是否按新模板保存（新建或另存）；为 false 时模板 ID 不可改。
  *     props.template: 另存或编辑时参照的模板详情，可为空。
  *     props.saving: 保存中。
+ *     props.idExtra: 模板 ID 输入框下方的补充说明。
+ *     props.versionExtra: 版本输入框下方的补充说明。
  *     props.onCancel: 取消回调。
  *     props.onOk: 确认回调，参数为表单值。
  *
@@ -58,6 +60,8 @@ export default function SaveTemplateDialog({
   isNew,
   template,
   saving,
+  idExtra,
+  versionExtra,
   onCancel,
   onOk,
 }) {
@@ -112,7 +116,7 @@ export default function SaveTemplateDialog({
         <Form.Item
           name="template_id"
           label="模板 ID"
-          extra="中文、字母、数字、-、_，2 到 64 个字符；站端会把它当作目录名"
+          extra={idExtra || "中文、字母、数字、-、_，2 到 64 个字符"}
           rules={[
             { required: true, message: "请输入模板 ID" },
             { pattern: TEMPLATE_ID_PATTERN, message: "只允许中文、字母、数字、-、_" },
@@ -130,7 +134,8 @@ export default function SaveTemplateDialog({
           name="template_version"
           label="版本"
           extra={
-            isNew ? "首次保存默认 1.0.0" : "每次保存生成新版本，云端模板的版本不可覆盖"
+            versionExtra ||
+            (isNew ? "首次保存默认 1.0.0" : "每次保存生成新版本，旧版本不会被覆盖")
           }
           rules={[
             { required: true, message: "请输入版本" },
