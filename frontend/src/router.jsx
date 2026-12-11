@@ -17,6 +17,7 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const DevicePermissionsPage = lazy(() => import("./pages/admin/DevicePermissionsPage"));
 const SmartAccessCanvasPage = lazy(() => import("./pages/SmartAccessCanvasPage"));
+const DeviceCanvasPage = lazy(() => import("./pages/DeviceCanvasPage"));
 
 /**
  * 页面懒加载包装组件。
@@ -216,6 +217,12 @@ export const router = createBrowserRouter([
     path: "/smartaccess-canvas/:templateId/:version?/:mode?",
     element: (
       <RequireAuth>{withSuspense(<SmartAccessCanvasPage />)}</RequireAuth>
+    ),
+  },
+  {
+    path: "/device-canvas/:templateId/:version?/:mode?",
+    element: (
+      <RequireAuth>{withSuspense(<DeviceCanvasPage />)}</RequireAuth>
     ),
   },
 ]);
