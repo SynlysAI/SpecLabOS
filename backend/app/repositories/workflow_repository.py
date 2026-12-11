@@ -43,16 +43,27 @@ class WorkflowRepository:
         self._definitions.insert_one(record.model_dump(mode="python"))
         return record
 
-    def create_run(self, definition: WorkflowDefinitionRecord) -> WorkflowRunRecord:
+    def create_run(
+        self,
+        definition: WorkflowDefinitionRecord,
+        template_id: str = "",
+        template_version: str = "",
+    ) -> WorkflowRunRecord:
         """根据工作流定义创建运行记录。
 
         Args:
             definition: 已持久化的工作流定义。
+            template_id: 所属模板 ID。
+            template_version: 所属模板版本。
 
         Returns:
             新建的工作流运行记录。
         """
-        run = WorkflowRunRecord.from_definition(definition)
+        run = WorkflowRunRecord.from_definition(
+            definition,
+            template_id=template_id,
+            template_version=template_version,
+        )
         self._runs.insert_one(run.model_dump(mode="python"))
         return run
 
@@ -251,3 +262,33 @@ class WorkflowRepository:
                 }
             },
         )
+
+    def mark_interrupted_runs_failed(self) -> int:
+        """把上次服务遗留的运行中任务标为失败。
+
+        服务是单进程部署，重启后这些任务没有线程在推进，留着只会永远停在运行中。
+        排队中的任务不受影响，会由调度器重新执行。
+
+        Returns:
+            被标记的运行数量。
+        """
+        interrupted = list(
+            self._runs.find({"status": WorkflowRunStatus.RUNNING.value})
+        )
+        finished_at = datetime.now(timezone.utc)
+        now_text = datetime.now().strftime("%Y-%m-%d %H:%M")
+        for run in interrupted:
+            updates: dict = {
+                "status": WorkflowRunStatus.FAILED.value,
+                "finished_at": finished_at,
+                "summary": {
+                    "error": "服务重启，运行被中断",
+                    "reason": "interrupted_by_restart",
+                },
+            }
+            for index, step in enumerate(run.get("step_runs", [])):
+                if step.get("status") == StepRunStatus.RUNNING.value:
+                    updates[f"step_runs.{index}.status"] = StepRunStatus.FAILED.value
+                    updates[f"step_runs.{index}.finished_at"] = now_text
+            self._runs.update_one({"run_id": run["run_id"]}, {"$set": updates})
+        return len(interrupted)

@@ -64,16 +64,23 @@ class WorkflowRunRecord(BaseModel):
     created_at: datetime
     created_by: str
     trigger_source: str = "manual"
+    # 所属的工作流模板；即编即跑的运行没有
+    template_id: str = ""
+    template_version: str = ""
     summary: dict = Field(default_factory=dict)
 
     @staticmethod
     def from_definition(
         definition: WorkflowDefinitionRecord,
+        template_id: str = "",
+        template_version: str = "",
     ) -> "WorkflowRunRecord":
         """根据工作流定义构造初始运行记录。
 
         Args:
             definition: 已持久化的工作流定义。
+            template_id: 所属模板 ID，即编即跑时为空。
+            template_version: 所属模板版本。
 
         Returns:
             初始状态的工作流运行记录。
@@ -100,4 +107,7 @@ class WorkflowRunRecord(BaseModel):
             created_at=datetime.now(timezone.utc),
             created_by=definition.created_by,
             trigger_source=definition.source,
+            template_id=template_id,
+            template_version=template_version,
+            summary={},
         )

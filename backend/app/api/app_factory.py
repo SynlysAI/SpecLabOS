@@ -30,6 +30,7 @@ from app.runtime import (
     get_smartaccess_node_sweeper,
     get_smartaccess_run_sweeper,
     get_workflow_dispatcher,
+    get_workflow_repository,
 )
 
 _FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
@@ -93,7 +94,8 @@ def create_app(
 
     @application.on_event("startup")
     def _start_workflow_dispatcher() -> None:
-        """启动工作流后台调度器。"""
+        """清理上次遗留的运行中任务，再启动工作流后台调度器。"""
+        get_workflow_repository().mark_interrupted_runs_failed()
         get_workflow_dispatcher().start()
 
     @application.on_event("shutdown")

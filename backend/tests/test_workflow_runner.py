@@ -185,3 +185,70 @@ def test_run_step_does_not_swallow_programming_errors() -> None:
 
     with pytest.raises(KeyError):
         runner.run_step("run-1", step)
+
+
+def test_run_step_resolves_param_references_from_previous_results() -> None:
+    """验证步骤参数里的引用会用前序步骤的结果替换。"""
+    runner, adapter_service = _build_runner(
+        DeviceLockManager(),
+        ExecutionResult(success=True, data={"result": "ok"}),
+    )
+    step = {
+        "step_id": "step-2",
+        "device_key": "nmr_2278",
+        "action_key": "nmr.get_task_status",
+        "params": {
+            "batch_id": "${step-1.batch_id}",
+            "note": "批次 ${step-1.batch_id}",
+        },
+    }
+
+    status, _payload = runner.run_step("run-1", step, {"step-1": {"batch_id": 42}})
+
+    assert status == StepRunStatus.SUCCESS
+    assert adapter_service.params.config == {"batch_id": 42, "note": "批次 42"}
+    assert adapter_service.params.step_id == "step-2"
+
+
+def test_run_step_fails_when_reference_cannot_be_resolved() -> None:
+    """验证引用解析不了时步骤失败并写明原因。"""
+    runner, _adapter_service = _build_runner(
+        DeviceLockManager(),
+        ExecutionResult(success=True, data={"result": "ok"}),
+    )
+    step = {
+        "step_id": "step-2",
+        "device_key": "nmr_2278",
+        "action_key": "nmr.get_task_status",
+        "params": {"batch_id": "${step-9.batch_id}"},
+    }
+
+    status, payload = runner.run_step("run-1", step, {"step-1": {"batch_id": 42}})
+
+    assert status == StepRunStatus.FAILED
+    assert "step-9" in payload["error"]
+
+
+def test_wait_step_sleeps_without_device_lock(monkeypatch) -> None:
+    """验证等待步骤只计时，不占设备锁，也不走适配器。"""
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda seconds: slept.append(seconds))
+    lock_manager = DeviceLockManager()
+    runner, adapter_service = _build_runner(
+        lock_manager,
+        ExecutionResult(success=True, data={"result": "ok"}),
+    )
+    lock_manager.acquire("nmr_2278", "other-run")
+    step = {
+        "step_id": "step-1",
+        "device_key": "nmr_2278",
+        "action_key": "system.wait",
+        "params": {"wait_seconds": 3},
+    }
+
+    status, payload = runner.run_step("run-1", step)
+
+    assert status == StepRunStatus.SUCCESS
+    assert payload == {"waited_seconds": 3.0}
+    assert slept == [3.0]
+    assert adapter_service.params is None
