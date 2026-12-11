@@ -84,6 +84,15 @@ def test_load_package_reports_missing_profile_fields(tmp_path: Path) -> None:
         load_package(package_dir)
 
 
+def test_load_package_reports_unreadable_device_yaml(tmp_path: Path) -> None:
+    """device.yaml 不是 UTF-8 编码时（如厂商用 GBK 存的文件）报错。"""
+    package_dir = _write_package(tmp_path / "devices", "demo", MINIMAL_DEVICE)
+    (package_dir / "device.yaml").write_bytes("device_type: 演示\n".encode("gbk"))
+
+    with pytest.raises(PackageError, match="无法读取"):
+        load_package(package_dir)
+
+
 def test_load_package_rejects_package_without_device_class(tmp_path: Path) -> None:
     """device.py 里没有 Device 的子类时报错。"""
     source = '"""没有设备类。"""\n\nVALUE = 1\n'
@@ -123,6 +132,21 @@ def test_scan_packages_skips_underscore_dirs_and_isolates_bad_package(tmp_path: 
     shutil.copytree(TEMPLATE_DIR, devices_dir / "demo")
     _write_package(devices_dir, "broken", "import no_such_module_for_gateway_tests\n")
     (devices_dir / "_hidden").mkdir()
+
+    packages = scan_packages(devices_dir)
+
+    assert list(packages) == ["demo"]
+
+
+def test_scan_packages_isolates_unreadable_profile(tmp_path: Path) -> None:
+    """device.yaml 读不了的坏包被跳过，不影响同一目录里的好包。"""
+    devices_dir = tmp_path / "devices"
+    shutil.copytree(TEMPLATE_DIR, devices_dir / "demo")
+    bad_dir = devices_dir / "bad"
+    bad_dir.mkdir()
+    (bad_dir / "__init__.py").write_text("", encoding="utf-8")
+    (bad_dir / "device.py").write_text(MINIMAL_DEVICE, encoding="utf-8")
+    (bad_dir / "device.yaml").write_bytes("device_type: 演示\n".encode("gbk"))
 
     packages = scan_packages(devices_dir)
 

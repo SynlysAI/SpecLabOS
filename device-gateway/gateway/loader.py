@@ -88,6 +88,8 @@ def scan_packages(devices_dir: Path) -> dict[str, PackageSpec]:
             packages[path.name] = load_package(path)
         except PackageError as exc:
             logger.error("设备包 %s 加载失败，已跳过：%s", path.name, exc)
+        except Exception:  # noqa: BLE001 - 任何单个包的问题都不能炸掉整个扫描
+            logger.exception("设备包 %s 加载失败，已跳过", path.name)
     return packages
 
 
@@ -151,14 +153,18 @@ def _load_profile(package_dir: Path) -> DeviceProfile:
         类型声明。
 
     Raises:
-        PackageError: 缺少 device.yaml、内容不是对象或缺少必填字段。
+        PackageError: 缺少 device.yaml、文件读不了（含不是 UTF-8 编码）、内容不是对象或缺少必填字段。
     """
     name = package_dir.name
     config_file = package_dir / "device.yaml"
     if not config_file.is_file():
         raise PackageError(f"设备包 {name} 缺少 device.yaml")
     try:
-        raw = yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}
+        text = config_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PackageError(f"设备包 {name} 的 device.yaml 无法读取，需要 UTF-8 编码：{exc}") from exc
+    try:
+        raw = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
         raise PackageError(f"设备包 {name} 的 device.yaml 不是合法的 YAML：{exc}") from exc
     if not isinstance(raw, dict):
