@@ -113,19 +113,27 @@ class WorkflowDispatcher:
 
             self._workflow_repository.mark_run_started(run_id)
             total_steps = len(step_runs)
+            # 前面已完成步骤的结果，供后面的步骤用 ${步骤ID.字段} 引用
+            results: dict[str, dict] = {
+                str(step.get("step_id")): step["result"]
+                for step in step_runs
+                if step.get("status") == StepRunStatus.SUCCESS.value
+                and isinstance(step.get("result"), dict)
+            }
             for index, step in enumerate(step_runs):
                 self._workflow_repository.mark_step_running(
                     run_id=run_id,
                     step_index=index,
                     current_step_index=index + 1,
                 )
-                status, payload = self._workflow_runner.run_step(run_id, step)
+                status, payload = self._workflow_runner.run_step(run_id, step, results)
                 if status == StepRunStatus.SUCCESS:
                     self._workflow_repository.mark_step_success(
                         run_id=run_id,
                         step_index=index,
                         payload=payload,
                     )
+                    results[str(step.get("step_id"))] = payload
                     continue
 
                 if status == StepRunStatus.WAITING_DEVICE:
@@ -147,7 +155,7 @@ class WorkflowDispatcher:
             )
         except Exception as exc:  # noqa: BLE001
             self._workflow_repository.mark_run_failed(
-                run_id=run_id,
+                run_id,
                 summary={
                     "error": str(exc),
                     "error_type": exc.__class__.__name__,

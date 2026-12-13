@@ -99,27 +99,6 @@ class DeviceLogSettings(BaseModel):
     raman_window_days: int = 3
 
 
-class ApiEndpointSettings(BaseModel):
-    """通用接口地址配置。"""
-
-    base_url: str = ""
-    timeout: int = 30
-
-
-class ResinApiSettings(ApiEndpointSettings):
-    """Resin 接口配置。"""
-
-    devices: dict[str, str] = Field(default_factory=dict)
-
-
-class RamanApiSettings(BaseModel):
-    """Raman 接口配置。"""
-
-    capture_base_url: str = ""
-    result_base_url: str = ""
-    timeout: int = 60
-
-
 class SciverseApiSettings(BaseModel):
     """Sciverse 科学文献检索 API 配置。"""
 
@@ -137,17 +116,10 @@ class DianshiApiSettings(BaseModel):
 
 
 class ApiSettings(BaseModel):
-    """外部设备接口配置。"""
+    """外部服务接口配置。"""
 
     sciverse: SciverseApiSettings = Field(default_factory=SciverseApiSettings)
     dianshi: DianshiApiSettings = Field(default_factory=DianshiApiSettings)
-    gpc: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    resin: ResinApiSettings = Field(default_factory=ResinApiSettings)
-    station: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    pi: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    nmr: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    raman: RamanApiSettings = Field(default_factory=RamanApiSettings)
-    lcms: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
 
 
 class RuntimeSettings(BaseModel):

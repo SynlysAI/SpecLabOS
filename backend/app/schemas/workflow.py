@@ -54,6 +54,8 @@ class WorkflowRunItem(BaseModel):
     total_steps: int = 0
     started_at: str = "--"
     source: str = "speclabos"
+    template_id: str = ""
+    template_version: str = ""
 
 
 class WorkflowRunListResponse(BaseModel):
@@ -103,11 +105,14 @@ class WorkflowRunDetailResponse(BaseModel):
     trigger_source: str = "manual"
     operator_name: str = "system"
     source: str = "speclabos"
+    device_key: str = ""
     template_id: str = ""
     template_version: str = ""
     anchor_profile: str = ""
     smartaccess_node_id: str = ""
     target_device_id: str = ""
+    # 运行失败时的原因，如"服务重启，运行被中断"；没有失败原因时为空
+    error: str = ""
     events: list[dict] = Field(default_factory=list)
     steps: list[WorkflowRunStepItem] = Field(default_factory=list)
     # SmartAccess 运行的数据结果：已绑定文件与时间窗建议关联文件

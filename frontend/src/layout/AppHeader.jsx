@@ -18,12 +18,12 @@ const HEADER_META = [
   {
     match: (pathname) => pathname.startsWith("/workflows"),
     title: "工作流中心",
-    subtitle: "统一管理本地工作流编排与 SmartAccess 模板。"
+    subtitle: "统一管理 API 接入与 SmartAccess 接入的工作流模板。"
   },
   {
     match: (pathname) => pathname.startsWith("/tasks"),
     title: "任务中心",
-    subtitle: "统一查看编排任务、SmartAccess 远程任务和外部实验任务。"
+    subtitle: "统一查看任务运行与外部实验任务。"
   },
   {
     match: (pathname) => pathname.startsWith("/data"),
@@ -33,17 +33,12 @@ const HEADER_META = [
   {
     match: (pathname) => pathname.startsWith("/runs/"),
     title: "运行详情",
-    subtitle: "查看工作流执行明细、步骤时间线与接口响应结果。"
+    subtitle: "查看任务执行明细、步骤时间线、事件记录与数据结果。"
   },
   {
     match: (pathname) => pathname.startsWith("/logs"),
     title: "设备日志",
     subtitle: "检索设备事件、错误信息与关键操作记录。"
-  },
-  {
-    match: (pathname) => pathname.startsWith("/smartaccess/runs/"),
-    title: "SmartAccess 运行详情",
-    subtitle: "查看 SmartAccess 远程任务执行明细、步骤时间线与事件记录。"
   },
   {
     match: (pathname) => pathname.startsWith("/tools/instruction-parser"),

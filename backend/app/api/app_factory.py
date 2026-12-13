@@ -21,15 +21,19 @@ from app.api.routes import (
     smartaccess,
     smartaccess_canvas,
     tools,
+    workflow_canvas,
+    workflow_templates,
     workflows,
 )
 from app.api.routes import admin as admin_routes
 from app.core.config import Settings, get_settings
 from app.core.mongo import reset_mongo_client
 from app.runtime import (
+    get_embedded_gateway,
     get_smartaccess_node_sweeper,
     get_smartaccess_run_sweeper,
     get_workflow_dispatcher,
+    get_workflow_repository,
 )
 
 _FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
@@ -67,6 +71,8 @@ def create_app(
     application.include_router(smartaccess_canvas.router)
     application.include_router(external_experiment_dispatches.router)
     application.include_router(data_assets.router)
+    application.include_router(workflow_canvas.router)
+    application.include_router(workflow_templates.router)
     application.include_router(workflows.router)
     application.include_router(workflows.workflow_runs_router)
     application.include_router(logs.router)
@@ -93,7 +99,8 @@ def create_app(
 
     @application.on_event("startup")
     def _start_workflow_dispatcher() -> None:
-        """启动工作流后台调度器。"""
+        """清理上次遗留的运行中任务，再启动工作流后台调度器。"""
+        get_workflow_repository().mark_interrupted_runs_failed()
         get_workflow_dispatcher().start()
 
     @application.on_event("shutdown")
@@ -120,6 +127,16 @@ def create_app(
     def _stop_smartaccess_node_sweeper() -> None:
         """停止 SmartAccess 节点心跳扫描器。"""
         get_smartaccess_node_sweeper().stop()
+
+    @application.on_event("startup")
+    def _start_embedded_gateway() -> None:
+        """启动内置设备网关：按 config/gateway.yaml 加载设备包并启动到期清理线程。"""
+        get_embedded_gateway().start_background()
+
+    @application.on_event("shutdown")
+    def _stop_embedded_gateway() -> None:
+        """优雅关闭内置设备网关：先停在跑任务，再关账本。"""
+        get_embedded_gateway().shutdown()
 
     # 生产模式：托管前端静态文件
     if _FRONTEND_DIST.is_dir():

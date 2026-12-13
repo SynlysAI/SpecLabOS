@@ -1,20 +1,17 @@
+# 单台设备的本地覆盖配置样例。复制为 config/devices.yaml 后按需填写，真实配置不入库。
+# 本文件只在下面两种场景使用：
+#   1. 原生支持 SLS-PR-01 标准接口、按 backend/app/device_integrations/<设备目录>/device.yaml 直连的外部设备：
+#      真实地址放 endpoints.base_url，令牌放环境变量（变量名写在 endpoints.auth_token_env）。
+#   2. 给设备做本地覆盖：启用开关（enabled）或自定义展示图（image，对应 images/ 目录下的文件名）。
+# 内置设备网关托管的设备地址与参数请统一在 config/gateway.yaml 中维护。
 devices:
   items:
-    ir_2278:
-      enabled: false
-    raman_2278:
+    # 直连外部标准接口设备
+    std-spectrometer-01:
       endpoints:
-        capture: http://47.121.24.228:7001
-        result: http://47.121.24.228:7002
-      status_endpoints:
-        - capture
-        - result
-      status_timeout_seconds: 1
-    resin_2278:
-      endpoints:
-        api: http://47.121.24.228:7004
-    metal_108:
-      endpoints:
-        api: http://47.121.24.228:7005
-      health_path: /health
-      health_device: metal
+        base_url: http://<device-host>
+        auth_token_env: STD_DEVICE_TOKEN
+      status_timeout_seconds: 5
+    # 本地覆盖示例：禁用某台设备
+    # ir_2278:
+    #   enabled: false

@@ -1,5 +1,6 @@
 """应用运行时共享对象。"""
 
+import threading
 from functools import lru_cache
 
 import pika
@@ -7,6 +8,7 @@ import pika
 from app.adapters.adapter_service import AdapterService
 from app.core.config import get_settings
 from app.core.mongo import get_database
+from app.device_gateway.runtime import EmbeddedDeviceGateway
 from app.devices import load_builtin_devices
 from app.repositories.device_permission_repository import (
     DevicePermissionRepository,
@@ -27,6 +29,7 @@ from app.repositories.smartaccess_node_repository import (
 )
 from app.repositories.smartaccess_repository import SmartAccessRepository
 from app.repositories.workflow_repository import WorkflowRepository
+from app.repositories.workflow_template_repository import WorkflowTemplateRepository
 from app.runners.device_lock_manager import DeviceLockManager
 from app.runners.smartaccess_node_sweeper import SmartAccessNodeSweeper
 from app.runners.smartaccess_run_sweeper import SmartAccessRunSweeper
@@ -48,12 +51,23 @@ from app.services.smartaccess_device_service import SmartAccessDeviceService
 from app.services.smartaccess_image_service import SmartAccessImageService
 from app.services.smartaccess_node_service import SmartAccessNodeService
 from app.services.smartaccess_service import SmartAccessService
+from app.services.workflow_canvas_service import WorkflowCanvasService
+from app.services.workflow_run_service import WorkflowRunService
+
+
+_REGISTRY_LOAD_LOCK = threading.Lock()
+_REGISTRY_LOADED = False
 
 
 @lru_cache(maxsize=1)
 def ensure_device_registry_loaded() -> bool:
     """加载并缓存内置设备注册信息。"""
-    load_builtin_devices()
+    global _REGISTRY_LOADED
+    with _REGISTRY_LOAD_LOCK:
+        if _REGISTRY_LOADED:
+            return True
+        load_builtin_devices()
+        _REGISTRY_LOADED = True
     return True
 
 
@@ -86,6 +100,29 @@ def get_smartaccess_device_service() -> SmartAccessDeviceService:
 def get_workflow_repository() -> WorkflowRepository:
     """构建并缓存全局工作流仓储。"""
     return WorkflowRepository(get_database())
+
+
+@lru_cache(maxsize=1)
+def get_workflow_template_repository() -> WorkflowTemplateRepository:
+    """构建并缓存工作流模板仓储。"""
+    return WorkflowTemplateRepository(get_database())
+
+
+@lru_cache(maxsize=1)
+def get_workflow_canvas_service() -> WorkflowCanvasService:
+    """构建并缓存 API 设备画布服务。"""
+    return WorkflowCanvasService(get_workflow_template_repository())
+
+
+@lru_cache(maxsize=1)
+def get_workflow_run_service() -> WorkflowRunService:
+    """构建并缓存工作流运行详情服务。"""
+    return WorkflowRunService(
+        workflow_repository=get_workflow_repository(),
+        smartaccess_service=get_smartaccess_service(),
+        data_repository=DataAssetRepository(),
+        event_repository=get_event_repository(),
+    )
 
 
 @lru_cache(maxsize=1)
@@ -196,6 +233,12 @@ def get_smartaccess_node_service() -> SmartAccessNodeService:
 def get_smartaccess_node_sweeper() -> SmartAccessNodeSweeper:
     """构建并缓存 SmartAccess 节点心跳扫描器。"""
     return SmartAccessNodeSweeper(get_smartaccess_node_service())
+
+
+@lru_cache(maxsize=1)
+def get_embedded_gateway() -> EmbeddedDeviceGateway:
+    """构建并缓存内置设备网关运行时。"""
+    return EmbeddedDeviceGateway()
 
 
 @lru_cache(maxsize=1)

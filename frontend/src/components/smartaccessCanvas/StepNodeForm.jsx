@@ -5,7 +5,7 @@ import AnchorPreviewModal from "./AnchorPreviewModal";
 import IncrementRuleDialog from "./IncrementRuleDialog";
 import { OCR_MATCH_MODES } from "./nodeLibrary";
 import { anchorsForView, deviceViews } from "./canvasModel";
-import { useCanvasActions } from "./canvasContext";
+import { useCanvasActions } from "../canvasKit/canvasContext";
 
 const EXPECTED_TEXT_MODES = ["contains", "equals", "regex"];
 const NUMBER_STYLE = { width: "100%" };

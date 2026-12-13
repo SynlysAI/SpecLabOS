@@ -1,0 +1,20 @@
+# 标准接口设备定义模板：给按 SLS-PR-01 接入的设备复制使用。
+# 本目录以下划线开头，平台不会加载；复制为 device_integrations/<设备目录>/ 后才生效。
+# 不需要 capabilities.py，平台会按 vendor 自动登记标准能力。
+
+device_type: DemoSpectrometer           # 设备类型标识，PascalCase
+category: 光谱仪                         # 设备分类
+adapter_type: standard_api               # 按标准接口执行，不写设备模块
+vendor: demo                             # 能力键前缀，能力键形如 demo.task_create
+
+instances:
+  通用-演示实验室-示例光谱仪-01:
+    name: 示例光谱仪-01
+    location: A-101
+    enabled: true
+    auth_type: bearer                    # bearer（默认）或 api_key
+    timeout_seconds: 30                  # 单次调用超时（秒）
+    endpoints:
+      base_url: http://<device-host>     # 设备侧服务地址，带不带 /api/v1 都可以
+      auth_token_env: DEMO_DEVICE_TOKEN  # 存放 Token 的环境变量名，Token 不写进仓库
+    status_timeout_seconds: 5            # 设备状态查询超时（秒）

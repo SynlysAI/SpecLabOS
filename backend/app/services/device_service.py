@@ -5,6 +5,7 @@ from typing import Any
 
 from app.core.config import get_settings
 from app.devices.registry import (
+    get_capability,
     get_device,
     list_capabilities_by_category,
     list_devices,
@@ -14,20 +15,7 @@ from app.domain.device import DeviceResource
 from app.services.smartaccess_device_service import SmartAccessDeviceService
 
 
-DEVICE_DISPLAY_ORDER = {
-    "nmr_2278": 0,
-    "pi_2278": 1,
-    "gpc_2278": 2,
-    "ir_2278": 3,
-    "raman_2278": 4,
-    "lcms_2278": 5,
-    "resin_2278": 6,
-    "resin_2278_2": 7,
-    "resin_1438": 8,
-    "metal_108": 9,
-    "cat_108": 10,
-    "micro_108": 11,
-}
+DEVICE_DISPLAY_ORDER: dict[str, int] = {}
 
 
 class DeviceService:
@@ -70,10 +58,7 @@ class DeviceService:
         if include_smartaccess:
             devices.extend(self._list_smartaccess_devices())
         self._apply_enabled_config(devices)
-        return sorted(
-            devices,
-            key=lambda device: DEVICE_DISPLAY_ORDER.get(device.device_id, 999),
-        )
+        return sorted(devices, key=DeviceService._display_order)
 
     def list_actions(self, device_key: str) -> list[DeviceCapability]:
         """列出指定设备支持的能力。
@@ -90,10 +75,12 @@ class DeviceService:
         if device.adapter_type == "smartaccess":
             return self._list_smartaccess_actions(device_key)
         if device.capabilities:
+            # 登记时写明了能力清单的设备按键取，不按分类：标准设备的分类可能与
+            # 历史设备重名，同一厂商的多台设备也各有各的分类
             return [
-                cap for cap in list_capabilities_by_category(device.category)
-                if cap.capability_key in device.capabilities
-                and cap.step_mode != "hidden"
+                capability
+                for capability in (get_capability(key) for key in device.capabilities)
+                if capability is not None and capability.step_mode != "hidden"
             ]
         return [
             cap for cap in list_capabilities_by_category(device.category)
@@ -157,6 +144,22 @@ class DeviceService:
                 capability.parameter_schema
             ),
         }
+
+    @staticmethod
+    def _display_order(device: DeviceResource) -> int:
+        """取设备的排序值。
+
+        设备自带排序值时用它；没有的查内置顺序表；都不沾的排在最后。
+
+        Args:
+            device: 设备资源。
+
+        Returns:
+            排序值。
+        """
+        if device.display_order is not None:
+            return device.display_order
+        return DEVICE_DISPLAY_ORDER.get(device.device_id, 999)
 
     @staticmethod
     def _format_updated_at(device: DeviceResource) -> str:

@@ -1,5 +1,21 @@
 import React, { useEffect, useState } from "react";
-import { Button, Card, Col, Descriptions, Drawer, Empty, List, message, Modal, Row, Space, Table, Tag, Tooltip, Typography } from "antd";
+import {
+  Button,
+  Card,
+  Col,
+  Descriptions,
+  Drawer,
+  Empty,
+  List,
+  message,
+  Modal,
+  Row,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
 import {
   ArrowLeftOutlined,
   DisconnectOutlined,
@@ -14,12 +30,45 @@ import RunStepTimeline from "../components/RunStepTimeline";
 import StatusTag from "../components/StatusTag";
 import { formatDateTime } from "../utils/datetime";
 import {
-  bindSmartAccessDataFile,
-  unbindSmartAccessDataFile,
-} from "../services/smartaccessApi";
-import { fetchWorkflowRunDetail } from "../services/workflowApi";
+  bindRunDataFile,
+  fetchWorkflowRunDetail,
+  unbindRunDataFile,
+} from "../services/workflowApi";
 
 const { Text } = Typography;
+
+const SOURCE_LABELS = { speclabos: "API 接入", smartaccess: "SmartAccess 接入" };
+const TRIGGER_LABELS = {
+  manual: "手动发起",
+  smartaccess: "SmartAccess",
+  template: "模板下发",
+  api: "接口调用",
+  experiment_plan: "实验计划",
+};
+
+/** 事件类型到中文标签的映射，SmartAccess 事件与平台运行事件都在里面。 */
+const EVENT_LABELS = {
+  "run.accepted": "任务已接受",
+  "run.rejected": "任务被拒绝",
+  "run.started": "运行开始",
+  "run.blocked": "运行阻塞",
+  "run.recovered": "运行恢复",
+  "run.completed": "运行完成",
+  "run.failed": "运行失败",
+  "run.cancelled": "运行取消",
+  "step.started": "步骤开始",
+  "step.updated": "步骤观察",
+  "step.completed": "步骤完成",
+  queued: "排队中",
+  accepted: "已接受",
+  running: "运行开始",
+  step_started: "步骤开始",
+  step_completed: "步骤完成",
+  step_failed: "步骤失败",
+  finished: "运行完成",
+  failed: "运行失败",
+  cancelled: "运行取消",
+};
 
 /**
  * 格式化文件大小展示文本。
@@ -49,7 +98,7 @@ function formatFileSize(size) {
  *     onUnbind: 已绑定条目的取消关联回调；为空时不渲染操作列。
  *
  * Returns:
- *     antd Table 列配置数组。
+ *     antd Table 的列配置数组。
  */
 function buildDataFileColumns(onBind, onUnbind) {
   const columns = [
@@ -126,23 +175,6 @@ function buildDataFileColumns(onBind, onUnbind) {
 }
 
 /**
- * SmartAccess 事件类型到中文标签的映射。
- */
-const SMARTACCESS_EVENT_LABELS = {
-  "run.accepted": "任务已接受",
-  "run.rejected": "任务被拒绝",
-  "run.started": "运行开始",
-  "run.blocked": "运行阻塞",
-  "run.recovered": "运行恢复",
-  "run.completed": "运行完成",
-  "run.failed": "运行失败",
-  "run.cancelled": "运行取消",
-  "step.started": "步骤开始",
-  "step.updated": "步骤观察",
-  "step.completed": "步骤完成",
-};
-
-/**
  * 解析事件中文标签。
  *
  * Args:
@@ -153,7 +185,7 @@ const SMARTACCESS_EVENT_LABELS = {
  */
 function formatEventLabel(event) {
   const eventType = event?.event_type || event?.type || "";
-  return SMARTACCESS_EVENT_LABELS[eventType] || eventType || "未命名事件";
+  return EVENT_LABELS[eventType] || eventType || "未命名事件";
 }
 
 /**
@@ -223,32 +255,37 @@ function formatEventJson(value) {
  *     event: 运行事件。
  *
  * Returns:
- *     附加摘要文本，无内容时返回空串。
+ *     附加摘要文本，没有内容时为空串。
  */
 function formatEventDetail(event) {
   const payload = event?.payload || {};
   const trace = payload?.trace || {};
   const eventType = event?.event_type || "";
-  if (eventType === "step.updated" && (trace.expected_text !== undefined || trace.actual_text !== undefined)) {
+  if (
+    eventType === "step.updated" &&
+    (trace.expected_text !== undefined || trace.actual_text !== undefined)
+  ) {
     const rule = `${trace.match_mode || "contains"} ${trace.expected_text ?? ""}`.trim();
     return [
       rule ? `OCR规则: ${rule}` : "",
       `OCR实际: ${trace.actual_text ?? ""}`,
       `匹配: ${trace.matched}`,
       trace.attempts !== undefined ? `尝试: ${trace.attempts}` : "",
-    ].filter(Boolean).join(" / ");
+    ]
+      .filter(Boolean)
+      .join(" / ");
   }
   const error = payload?.error || trace?.error || "";
-  if (error) return `错误：${error}`;
-  const detail = payload?.detail || trace?.detail || "";
+  if (error) return `错误：${typeof error === "string" ? error : JSON.stringify(error)}`;
+  const detail = payload?.detail || trace?.detail || payload?.message || "";
   return detail ? String(detail) : "";
 }
 
 /**
- * 任务运行详情页。
+ * 任务运行详情页：两种接入方式共用，都是基础信息、步骤时间线、事件摘要与数据结果四块。
  *
  * Returns:
- *     展示单次任务运行摘要与步骤详情。
+ *     运行详情页元素。
  */
 export default function WorkflowRunDetailPage() {
   const navigate = useNavigate();
@@ -260,12 +297,7 @@ export default function WorkflowRunDetailPage() {
   const [eventsDrawerOpen, setEventsDrawerOpen] = useState(false);
   const isSmartAccess = detail?.source === "smartaccess";
 
-  /**
-   * 加载运行详情。
-   *
-   * Returns:
-   *     无返回值。
-   */
+  /** 加载运行详情。 */
   async function loadDetail() {
     setLoading(true);
     try {
@@ -292,7 +324,7 @@ export default function WorkflowRunDetailPage() {
    */
   async function handleBindFile(record) {
     try {
-      await bindSmartAccessDataFile(runId, record.file_id);
+      await bindRunDataFile(runId, record.file_id);
       message.success(`已关联数据文件：${record.filename}`);
       await loadDetail();
     } catch (error) {
@@ -308,7 +340,7 @@ export default function WorkflowRunDetailPage() {
    */
   async function handleUnbindFile(record) {
     try {
-      await unbindSmartAccessDataFile(runId, record.file_id);
+      await unbindRunDataFile(runId, record.file_id);
       message.success(`已取消关联：${record.filename}`);
       await loadDetail();
     } catch (error) {
@@ -333,31 +365,42 @@ export default function WorkflowRunDetailPage() {
               <Descriptions.Item label="工作流名称">
                 {detail?.workflow_name || "--"}
               </Descriptions.Item>
-              <Descriptions.Item label="任务来源">
-                {isSmartAccess ? "SmartAccess" : "SpecLabOS"}
+              <Descriptions.Item label="接入方式">
+                <Tag color={isSmartAccess ? "blue" : "geekblue"} bordered={false}>
+                  {SOURCE_LABELS[detail?.source] || detail?.source || "--"}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="模板">
                 {detail?.template_id
                   ? `${detail.template_id}@${detail.template_version || ""}`
                   : "--"}
               </Descriptions.Item>
-              <Descriptions.Item label="锚点配置">
-                {detail?.anchor_profile || "--"}
+              <Descriptions.Item label="目标设备">
+                {detail?.target_device_id || detail?.device_key || "--"}
               </Descriptions.Item>
-              <Descriptions.Item label="SmartAccess 执行端">
-                {detail?.smartaccess_node_id || "--"}
-              </Descriptions.Item>
-              <Descriptions.Item label="目标设备/软件">
-                {detail?.target_device_id || "--"}
-              </Descriptions.Item>
+              {isSmartAccess ? (
+                <>
+                  <Descriptions.Item label="锚点配置">
+                    {detail?.anchor_profile || "--"}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="SmartAccess 执行端">
+                    {detail?.smartaccess_node_id || "--"}
+                  </Descriptions.Item>
+                </>
+              ) : null}
               <Descriptions.Item label="当前状态">
                 <StatusTag status={detail?.status} />
               </Descriptions.Item>
+              {detail?.error ? (
+                <Descriptions.Item label="失败原因">
+                  <Text type="danger">{detail.error}</Text>
+                </Descriptions.Item>
+              ) : null}
               <Descriptions.Item label="当前进度">
                 {detail ? `${detail.current_step_index}/${detail.total_steps}` : "--"}
               </Descriptions.Item>
               <Descriptions.Item label="触发方式">
-                {detail?.trigger_source || "--"}
+                {TRIGGER_LABELS[detail?.trigger_source] || detail?.trigger_source || "--"}
               </Descriptions.Item>
               <Descriptions.Item label="操作人">{detail?.operator_name || "--"}</Descriptions.Item>
               <Descriptions.Item label="开始时间">{detail?.started_at || "--"}</Descriptions.Item>
@@ -369,26 +412,16 @@ export default function WorkflowRunDetailPage() {
         </Col>
         <Col xs={24} xl={14}>
           <Card
-            title={isSmartAccess ? "SmartAccess 步骤与 Trace" : "步骤执行时间线"}
+            title="步骤执行时间线"
             loading={loading}
             style={{ height: "100%" }}
             styles={{ body: { maxHeight: 420, overflowY: "auto" } }}
             extra={
               <Space>
-                {isSmartAccess ? (
-                  <Button
-                    icon={<ProfileOutlined />}
-                    onClick={() => setEventsDrawerOpen(true)}
-                  >
-                    事件摘要
-                  </Button>
-                ) : null}
-                <Button
-                  icon={<ArrowLeftOutlined />}
-                  onClick={() =>
-                    navigate(isSmartAccess ? "/tasks/smartaccess-runs" : "/tasks/orchestration-runs")
-                  }
-                >
+                <Button icon={<ProfileOutlined />} onClick={() => setEventsDrawerOpen(true)}>
+                  事件摘要
+                </Button>
+                <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/tasks/runs")}>
                   返回列表
                 </Button>
                 <Button icon={<ReloadOutlined />} loading={loading} onClick={loadDetail}>
@@ -401,51 +434,51 @@ export default function WorkflowRunDetailPage() {
           </Card>
         </Col>
       </Row>
-      {isSmartAccess ? (
-        <Card
-          title="数据结果"
-          style={{ marginTop: 16 }}
-          loading={loading}
-          extra={
-            <Space>
-              <Tag bordered={false}>已绑定 {(detail?.data_files || []).length}</Tag>
-              <Tag bordered={false}>建议关联 {(detail?.data_suggestions || []).length}</Tag>
-            </Space>
-          }
-        >
-          <Text strong style={{ display: "block", marginBottom: 8 }}>
-            已绑定
-          </Text>
-          <Table
-            size="small"
-            rowKey="file_id"
-            tableLayout="fixed"
-            columns={buildDataFileColumns(null, handleUnbindFile)}
-            dataSource={detail?.data_files || []}
-            pagination={false}
-            locale={{ emptyText: <Empty description="暂无已绑定的数据文件" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
-          />
-          <Text strong style={{ display: "block", margin: "16px 0 8px" }}>
-            建议关联
-          </Text>
-          <Table
-            size="small"
-            rowKey="file_id"
-            tableLayout="fixed"
-            columns={buildDataFileColumns(handleBindFile)}
-            dataSource={detail?.data_suggestions || []}
-            pagination={false}
-            locale={{
-              emptyText: (
-                <Empty
-                  description="任务时间窗内该设备新增的未绑定文件，确认后归入本次任务"
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                />
-              ),
-            }}
-          />
-        </Card>
-      ) : null}
+      <Card
+        title="数据结果"
+        style={{ marginTop: 16 }}
+        loading={loading}
+        extra={
+          <Space>
+            <Tag bordered={false}>已绑定 {(detail?.data_files || []).length}</Tag>
+            <Tag bordered={false}>建议关联 {(detail?.data_suggestions || []).length}</Tag>
+          </Space>
+        }
+      >
+        <Text strong style={{ display: "block", marginBottom: 8 }}>
+          已绑定
+        </Text>
+        <Table
+          size="small"
+          rowKey="file_id"
+          tableLayout="fixed"
+          columns={buildDataFileColumns(null, handleUnbindFile)}
+          dataSource={detail?.data_files || []}
+          pagination={false}
+          locale={{
+            emptyText: <Empty description="暂无已绑定的数据文件" image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+          }}
+        />
+        <Text strong style={{ display: "block", margin: "16px 0 8px" }}>
+          建议关联
+        </Text>
+        <Table
+          size="small"
+          rowKey="file_id"
+          tableLayout="fixed"
+          columns={buildDataFileColumns(handleBindFile)}
+          dataSource={detail?.data_suggestions || []}
+          pagination={false}
+          locale={{
+            emptyText: (
+              <Empty
+                description="任务时间窗内该设备新增的未绑定文件，确认后归入本次任务"
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              />
+            ),
+          }}
+        />
+      </Card>
       <Drawer
         title="事件摘要"
         placement="right"
@@ -464,16 +497,13 @@ export default function WorkflowRunDetailPage() {
                 <Space direction="vertical" size={4} style={{ width: "100%" }}>
                   <Space style={{ justifyContent: "space-between", width: "100%" }} wrap>
                     <Space wrap>
-                      <StatusTag status={event?.status || event?.level || "info"} />
+                      <StatusTag status={event?.status || "info"} />
                       <Text strong>
-                        {stepName ? `${stepName} · ` : ""}{formatEventLabel(event)}
+                        {stepName ? `${stepName} · ` : ""}
+                        {formatEventLabel(event)}
                       </Text>
                     </Space>
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => setSelectedEvent(event)}
-                    >
+                    <Button type="link" size="small" onClick={() => setSelectedEvent(event)}>
                       查看数据
                     </Button>
                   </Space>

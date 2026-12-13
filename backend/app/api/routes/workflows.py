@@ -9,10 +9,14 @@ from app.domain.models import WorkflowDefinitionCreate, WorkflowStepDefinition
 from app.runtime import (
     get_device_permission_service,
     get_smartaccess_service,
+    get_workflow_canvas_service,
     get_workflow_repository,
+    get_workflow_run_service,
 )
 from app.services.device_permission_service import DevicePermissionService
 from app.services.workflow_service import WorkflowService
+
+from app.api.routes.smartaccess import require_smartaccess_auth
 
 from app.schemas.workflow import (
     WorkflowCreateRequest,
@@ -20,6 +24,10 @@ from app.schemas.workflow import (
     WorkflowListResponse,
     WorkflowRunDetailResponse,
     WorkflowRunListResponse,
+)
+from app.schemas.workflow_canvas import (
+    WorkflowRunCreateRequest,
+    WorkflowRunCreateResponse,
 )
 
 
@@ -36,6 +44,21 @@ def _get_workflow_service() -> WorkflowService:
 def _get_permission_service() -> DevicePermissionService:
     """获取设备权限服务单例。"""
     return get_device_permission_service()
+
+
+def _failure_reason(run: dict) -> str:
+    """取运行记录里的失败原因。
+
+    Args:
+        run: workflow_runs 里的运行记录。
+
+    Returns:
+        运行级摘要里的 error 文本；没有记录失败原因时为空字符串。
+    """
+    summary = run.get("summary")
+    if not isinstance(summary, dict):
+        return ""
+    return str(summary.get("error") or "")
 
 
 @router.get("", response_model=WorkflowListResponse)
@@ -96,13 +119,55 @@ def create_workflow(
     )
 
 
+@workflow_runs_router.post("", response_model=WorkflowRunCreateResponse)
+def create_workflow_run(
+    payload: WorkflowRunCreateRequest,
+    user: dict = Depends(get_current_user_required),
+    permission_service: DevicePermissionService = Depends(_get_permission_service),
+) -> WorkflowRunCreateResponse:
+    """基于工作流模板创建一次运行。
+
+    Args:
+        payload: 模板标识与运行时输入。
+        user: 当前登录用户。
+        permission_service: 设备权限服务。
+
+    Returns:
+        新建运行的编号与状态。
+    """
+    canvas_service = get_workflow_canvas_service()
+    template = canvas_service.get_template(payload.template_id, payload.template_version)
+    if template is None:
+        raise HTTPException(status_code=404, detail="工作流模板不存在")
+    permission_service.assert_control(user, [template.get("device_key")])
+    canvas_service.assert_dispatchable(template)
+    try:
+        _definition, run = _get_workflow_service().create_run_from_template(
+            template,
+            payload.runtime_inputs,
+            created_by=str(user.get("username") or "web"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WorkflowRunCreateResponse(run_id=run.run_id, status=run.status)
+
+
 @workflow_runs_router.get("", response_model=WorkflowRunListResponse)
 def list_workflow_runs(
     keyword: str | None = Query(default=None),
     status: str | None = Query(default=None),
     source: str | None = Query(default=None),
 ) -> WorkflowRunListResponse:
-    """返回工作流运行列表数据。"""
+    """返回工作流运行列表数据，API 运行与 SmartAccess 运行合在一个列表里。
+
+    Args:
+        keyword: 模糊匹配任务编号与工作流名称。
+        status: 按状态过滤。
+        source: 按接入方式过滤，speclabos 或 smartaccess。
+
+    Returns:
+        按启动时间倒序的运行列表。
+    """
     speclabos_items = []
     if source in (None, "", "speclabos"):
         repository = get_workflow_repository()
@@ -131,6 +196,8 @@ def list_workflow_runs(
                     "started_at": format_datetime(
                         item.get("started_at") or item.get("created_at")
                     ),
+                    "template_id": item.get("template_id") or "",
+                    "template_version": item.get("template_version") or "",
                     "source": "speclabos",
                 }
             )
@@ -151,12 +218,21 @@ def list_workflow_runs(
         ]
     if status:
         filtered_items = [item for item in filtered_items if item["status"] == status]
+    # 两种来源各自有序，合并后再按启动时间统一倒序，最新的任务排在最前
+    filtered_items.sort(key=lambda item: str(item.get("started_at") or ""), reverse=True)
     return WorkflowRunListResponse(items=filtered_items)
 
 
 @workflow_runs_router.get("/{run_id}", response_model=WorkflowRunDetailResponse)
 def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
-    """返回单次工作流运行详情。"""
+    """返回单次工作流运行详情，两种来源共用。
+
+    Args:
+        run_id: 运行编号；sa_run_ 开头的是 SmartAccess 运行。
+
+    Returns:
+        运行详情；API 运行附带事件摘要与数据结果，失败时带失败原因。
+    """
     if run_id.startswith("sa_run_"):
         return WorkflowRunDetailResponse.model_validate(
             get_smartaccess_service().get_run(run_id)
@@ -176,6 +252,7 @@ def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
             steps=[],
         )
 
+    attachments = get_workflow_run_service().attachments(item)
     return WorkflowRunDetailResponse(
         run_id=item["run_id"],
         workflow_name=item["workflow_name"],
@@ -189,6 +266,14 @@ def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
         trigger_source=item.get("trigger_source", "manual"),
         operator_name=item.get("created_by", "system"),
         source="speclabos",
+        device_key=(
+            (item.get("step_runs") or [{}])[0].get("device_key", "")
+            if item.get("step_runs")
+            else ""
+        ),
+        template_id=item.get("template_id") or "",
+        template_version=item.get("template_version") or "",
+        error=_failure_reason(item),
         steps=[
             {
                 "name": step["display_name"],
@@ -201,4 +286,48 @@ def get_workflow_run_detail(run_id: str) -> WorkflowRunDetailResponse:
             }
             for step in item.get("step_runs", [])
         ],
+        events=attachments["events"],
+        data_files=attachments["data_files"],
+        data_suggestions=attachments["data_suggestions"],
     )
+
+
+@workflow_runs_router.post("/{run_id}/data-bindings")
+def bind_run_data_file(
+    run_id: str,
+    payload: dict,
+    auth_context: dict = Depends(require_smartaccess_auth),
+) -> dict:
+    """把数据文件绑定到运行，API 运行与 SmartAccess 运行通用。
+
+    Args:
+        run_id: 运行编号。
+        payload: 请求体，含 file_id。
+        auth_context: SmartAccess 鉴权依赖注入的上下文。
+
+    Returns:
+        绑定后的文件投影。
+    """
+    file_id = str((payload or {}).get("file_id") or "").strip()
+    if not file_id:
+        raise HTTPException(status_code=400, detail="缺少 file_id")
+    return get_workflow_run_service().bind_data_file(run_id, file_id)
+
+
+@workflow_runs_router.delete("/{run_id}/data-bindings/{file_id}")
+def unbind_run_data_file(
+    run_id: str,
+    file_id: str,
+    auth_context: dict = Depends(require_smartaccess_auth),
+) -> dict:
+    """解除数据文件与运行的绑定。
+
+    Args:
+        run_id: 运行编号。
+        file_id: 数据文件 ID。
+        auth_context: SmartAccess 鉴权依赖注入的上下文。
+
+    Returns:
+        解绑后的文件投影。
+    """
+    return get_workflow_run_service().unbind_data_file(run_id, file_id)

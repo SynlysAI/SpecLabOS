@@ -12,9 +12,13 @@ class EventRepository:
 
     COLLECTION = "run_events"
 
-    def __init__(self):
-        """初始化事件仓储，确保索引存在。"""
-        self._collection = get_database()[self.COLLECTION]
+    def __init__(self, database=None) -> None:
+        """初始化事件仓储，确保索引存在。
+
+        Args:
+            database: MongoDB 数据库实例；不传时取默认连接。
+        """
+        self._collection = (database or get_database())[self.COLLECTION]
         self._collection.create_index([("run_id", 1), ("timestamp", 1)])
         self._collection.create_index([("device_id", 1), ("timestamp", -1)])
 

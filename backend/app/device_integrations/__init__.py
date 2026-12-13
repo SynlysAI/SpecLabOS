@@ -1,15 +1,23 @@
 ﻿"""设备集成插件扫描入口。"""
 
 import importlib.util
+import logging
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import yaml
 
+from app.adapters.standard_api_config import (
+    DEFAULT_TIMEOUT_SECONDS,
+    STANDARD_ADAPTER_TYPE,
+)
+from app.adapters.standard_onboarding import onboard_standard_device
 from app.core.config import DeviceItemSettings, get_settings
 from app.devices.registry import register_device
 from app.domain.device import DeviceResource
+
+logger = logging.getLogger(__name__)
 
 _INTEGRATION_ROOT = Path(__file__).resolve().parent
 
@@ -43,6 +51,9 @@ def _iter_integration_dirs() -> list[Path]:
 def _load_integration_config(integration_dir: Path) -> None:
     """加载单个集成目录中的设备定义。
 
+    adapter_type 为 standard_api 的目录按标准接入处理：登记设备与接入信息，
+    并按 vendor 自动登记一组标准能力，不需要 capabilities.py。
+
     Args:
         integration_dir: 设备集成目录。
     """
@@ -61,17 +72,41 @@ def _load_integration_config(integration_dir: Path) -> None:
     if not isinstance(instances, dict):
         return
 
+    is_standard = adapter_type == STANDARD_ADAPTER_TYPE
+    vendor = str(raw_config.get("vendor") or "").strip()
+    if is_standard and (not vendor or not category):
+        logger.warning(
+            "标准接入设备定义 %s 缺少 vendor 或 category，已跳过",
+            config_file,
+        )
+        return
     for device_id, instance_config in instances.items():
         if not isinstance(instance_config, dict):
             continue
-        register_device(_build_device_resource(
-            str(device_id),
-            instance_config,
-            device_type,
-            category,
-            adapter_type,
-            capabilities,
-        ))
+        if is_standard:
+            # 标准设备的厂商调用不在平台里，只登记设备、标准能力与接入信息
+            onboard_standard_device(
+                device_id=str(device_id),
+                vendor=vendor,
+                category=str(instance_config.get("category") or category),
+                device_type=str(instance_config.get("device_type") or device_type),
+                name=str(instance_config.get("name") or ""),
+                location=str(instance_config.get("location") or ""),
+                auth_type=str(instance_config.get("auth_type") or "bearer"),
+                timeout_seconds=float(
+                    instance_config.get("timeout_seconds") or DEFAULT_TIMEOUT_SECONDS
+                ),
+                sim_mode=bool(instance_config.get("sim_mode", True)),
+            )
+        else:
+            register_device(_build_device_resource(
+                str(device_id),
+                instance_config,
+                device_type,
+                category,
+                adapter_type,
+                capabilities,
+            ))
         _register_instance_settings(str(device_id), instance_config)
 
 

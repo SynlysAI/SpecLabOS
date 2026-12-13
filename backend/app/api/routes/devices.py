@@ -2,14 +2,21 @@
 
 from pathlib import Path
 from typing import Optional
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
+from app.adapters.standard_api_adapter import (
+    StandardTaskTimeoutError,
+    TASK_SUCCESS_STATE,
+    wait_for_task,
+)
+from app.adapters.standard_api_client import StandardApiError
+from app.adapters.standard_api_config import STANDARD_ADAPTER_TYPE, build_standard_client
 from app.api.external_auth import caller_user
 from app.core.auth import get_current_user_required
 from app.core.config import get_settings
-from app.devices.raman_device import _get_raman_endpoint, _request_raman
 from app.core.mongo import get_database
 from app.repositories.smartaccess_device_repository import SmartAccessDeviceRepository
 from app.runtime import (
@@ -20,14 +27,15 @@ from app.runtime import (
     get_smartaccess_service,
 )
 from app.schemas.device import (
-    CameraFocusRequest,
     DeviceActionField,
     DeviceActionItem,
     DeviceActionListResponse,
     DeviceItem,
     DeviceListResponse,
+    DeviceTaskRunRequest,
 )
 from app.services.device_permission_service import DevicePermissionService
+from app.services.device_catalog_service import build_device_catalog
 from app.services.smartaccess_image_service import SMARTACCESS_IMAGE_STEM_PREFIX
 
 
@@ -204,30 +212,105 @@ def list_device_actions(device_key: str) -> DeviceActionListResponse:
     return DeviceActionListResponse(items=items)
 
 
-@router.post("/{device_key}/camera-focus")
-def execute_camera_focus(
+TASK_RUN_POLL_INTERVAL_SECONDS = 1.0
+
+
+@router.post("/{device_key}/tasks/run")
+def run_device_task(
     device_key: str,
-    payload: CameraFocusRequest,
+    payload: DeviceTaskRunRequest,
     user: dict = Depends(get_current_user_required),
     permission_service: DevicePermissionService = Depends(_get_permission_service),
-):
-    """执行 Raman 设备镜头自动对焦(需 control 权限)。"""
+) -> dict:
+    """同步执行一个任务到结束并返回结果，例如采集表单里的「镜头对焦」。
+
+    设备侧的接口细节都在设备网关或设备自己的标准接口里，平台只认任务类型与参数。
+
+    Args:
+        device_key: 设备标识。
+        payload: 任务类型、任务参数与最长等待秒数。
+        user: 当前登录用户。
+        permission_service: 设备权限服务。
+
+    Returns:
+        含 task_id、status、result 的字典，result 是任务结果的数据部分。
+
+    Raises:
+        HTTPException: 等待超时返回 504；任务失败或取结果失败返回 502。
+    """
     permission_service.assert_control(user, [device_key])
-    settings = get_settings()
-    try:
-        return _request_raman(
-            "POST",
-            _get_raman_endpoint("capture"),
-            "/raman/jy/camera",
-            payload={
-                "rt": payload.rt,
-                "rb": payload.rb,
-                "s": payload.s,
-                "method": 0,
-            },
+    device = get_device_service().get_device(device_key)
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    if device.adapter_type != STANDARD_ADAPTER_TYPE:
+        raise HTTPException(
+            status_code=400,
+            detail="该设备不是标准接口设备，不能通过任务接口执行",
         )
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"镜头对焦请求失败: {exc}")
+    try:
+        client = build_standard_client(device_key)
+    except StandardApiError as exc:
+        raise HTTPException(status_code=400, detail=exc.message) from exc
+    try:
+        task = client.create_task(
+            {
+                "client_task_id": f"ui-{uuid4().hex[:12]}",
+                "task_type": payload.task_type,
+                "params": payload.params,
+                "auto_start": True,
+                "remark": f"界面直接执行：{user.get('username') or 'web'}",
+            }
+        )
+        task_id = str(task.get("task_id") or "")
+        if not task_id:
+            raise HTTPException(status_code=502, detail="设备没有返回任务 ID")
+        final = wait_for_task(
+            client,
+            task_id,
+            poll_interval_seconds=TASK_RUN_POLL_INTERVAL_SECONDS,
+            timeout_seconds=payload.timeout_seconds,
+            stop_on_timeout=True,
+        )
+    except StandardApiError as exc:
+        timed_out = isinstance(exc, StandardTaskTimeoutError)
+        raise HTTPException(
+            status_code=504 if timed_out else 502, detail=exc.message
+        ) from exc
+    status = str(final.get("status") or "").upper()
+    if status != TASK_SUCCESS_STATE:
+        error = final.get("error")
+        reason = error.get("message") if isinstance(error, dict) else str(error or "")
+        raise HTTPException(status_code=502, detail=f"任务{status}：{reason or status}")
+    result: dict = {}
+    if final.get("result_ready"):
+        try:
+            results = client.get_task_results(task_id)
+        except StandardApiError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"任务已完成，但取结果失败：{exc.message}",
+            ) from exc
+        result = results.get("data", results) if isinstance(results, dict) else {}
+    return {"task_id": task_id, "status": status, "result": result}
+
+
+@router.get("/{device_key}/catalog")
+def get_device_catalog(
+    device_key: str,
+    user: dict = Depends(get_current_user_required),
+) -> dict:
+    """返回设备的画布能力目录：能力、任务类型与目录版本。
+
+    标准接口设备的目录要连设备读信息，必须登录后才能调用。
+
+    Args:
+        device_key: 设备标识。
+        user: 当前登录用户，由鉴权依赖注入。
+    """
+    catalog = build_device_catalog(device_key)
+    if catalog is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    return catalog
 
 
 @device_images_router.get("/{device_type}")

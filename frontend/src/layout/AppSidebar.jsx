@@ -22,19 +22,9 @@ const BASE_MENU_ITEMS = [
     label: "设备监控"
   },
   {
-    key: "/workflows",
+    key: "/workflows/templates",
     icon: <ClusterOutlined />,
-    label: "工作流中心",
-    children: [
-      {
-        key: "/workflows/local-builder",
-        label: "本地编排"
-      },
-      {
-        key: "/workflows/smartaccess-templates",
-        label: "SmartAccess 模板"
-      }
-    ]
+    label: "工作流中心"
   },
   {
     key: "/tasks",
@@ -42,12 +32,8 @@ const BASE_MENU_ITEMS = [
     label: "任务中心",
     children: [
       {
-        key: "/tasks/orchestration-runs",
-        label: "编排任务"
-      },
-      {
-        key: "/tasks/smartaccess-runs",
-        label: "SmartAccess 任务"
+        key: "/tasks/runs",
+        label: "任务运行"
       },
       {
         key: "/tasks/external-experiment-dispatches",

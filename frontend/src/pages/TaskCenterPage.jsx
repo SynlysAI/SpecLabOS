@@ -3,19 +3,13 @@ import { Tabs } from "antd";
 import { useNavigate, useParams } from "react-router-dom";
 
 import ExternalExperimentDispatchesPage from "./ExternalExperimentDispatchesPage";
-import SmartAccessRunsPage from "./SmartAccessRunsPage";
 import WorkflowRunsPage from "./WorkflowRunsPage";
 
 const TASK_TABS = [
   {
-    key: "orchestration-runs",
-    label: "编排任务",
+    key: "runs",
+    label: "任务运行",
     children: <WorkflowRunsPage />
-  },
-  {
-    key: "smartaccess-runs",
-    label: "SmartAccess 任务",
-    children: <SmartAccessRunsPage />
   },
   {
     key: "external-experiment-dispatches",
@@ -28,7 +22,7 @@ const TASK_TABS = [
  * 任务中心页。
  *
  * Returns:
- *     通过子页签统一承载编排任务、SmartAccess 远程任务和外部实验任务。
+ *     通过子页签统一承载任务运行与外部实验任务。
  */
 export default function TaskCenterPage() {
   const navigate = useNavigate();

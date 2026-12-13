@@ -65,20 +65,22 @@ export function resolveDeviceImageUrl(imageUrl) {
 }
 
 /**
- * 执行 Raman 设备镜头自动对焦。
+ * 同步执行一个设备任务到结束：按标准接口下发、等待完成并取回结果。
  *
  * Args:
  *     deviceKey: 设备唯一标识。
- *     params: 对焦参数 { rt, rb, s }。
+ *     taskType: 任务类型，由设备的能力目录给出。
+ *     params: 任务参数。
+ *     timeoutSeconds: 最长等待秒数，默认 60。
  *
  * Returns:
- *     对焦结果数据。
+ *     { task_id, status, result }，result 是任务结果的数据部分。
  */
-export async function executeCameraFocus(deviceKey, params) {
+export async function runDeviceTask(deviceKey, taskType, params, timeoutSeconds = 60) {
   const response = await http.post(
-    `/api/devices/${deviceKey}/camera-focus`,
-    params,
-    { timeout: 60000 }
+    `/api/devices/${deviceKey}/tasks/run`,
+    { task_type: taskType, params, timeout_seconds: timeoutSeconds },
+    { timeout: (timeoutSeconds + 10) * 1000 }
   );
   return response.data;
 }

@@ -13,6 +13,8 @@ class ExecutionParams(BaseModel):
     capability_key: str
     config: dict = Field(default_factory=dict)
     confirm_params: dict = Field(default_factory=dict)
+    # 步骤 ID，标准接口设备用它拼幂等键
+    step_id: str = ""
 
 
 class ExecutionResult(BaseModel):
