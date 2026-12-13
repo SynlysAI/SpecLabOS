@@ -179,10 +179,23 @@ def test_run_task_requires_control_permission(fake_client, standard_device, monk
 
 def test_run_task_rejects_unknown_and_non_standard_devices(fake_client) -> None:
     """设备不存在返回 404；不是标准接口设备的返回 400，都不会去下发。"""
-    client = TestClient(app)
+    from app.devices.registry import register_device, unregister_device
+    from app.domain.device import DeviceResource
 
-    unknown = client.post("/api/devices/no-such-device/tasks/run", json={"task_type": "x"})
-    builtin = client.post("/api/devices/nmr_2278/tasks/run", json={"task_type": "x"})
+    client = TestClient(app)
+    register_device(
+        DeviceResource(
+            device_id="non-std-demo",
+            name="非标准设备",
+            category="测试",
+            adapter_type="local",
+        )
+    )
+    try:
+        unknown = client.post("/api/devices/no-such-device/tasks/run", json={"task_type": "x"})
+        builtin = client.post("/api/devices/non-std-demo/tasks/run", json={"task_type": "x"})
+    finally:
+        unregister_device("non-std-demo")
 
     assert unknown.status_code == 404
     assert builtin.status_code == 400

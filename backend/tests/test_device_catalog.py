@@ -21,6 +21,7 @@ from app.devices.registry import (
     unregister_capability,
     unregister_device,
 )
+from app.domain.capability import DeviceCapability
 from app.domain.device import DeviceResource
 from app.services import device_catalog_service
 from app.services.device_catalog_service import (
@@ -73,18 +74,60 @@ def standard_device():
     clear_device_info_cache()
 
 
-def test_legacy_device_catalog_lists_visible_actions() -> None:
-    """历史接口设备的目录来自代码注册的能力，不含隐藏动作。"""
-    load_builtin_devices()
+LEGACY_DEVICE_ID = "legacy-catalog-device"
+LEGACY_CATEGORY = "历史测试设备"
 
-    catalog = build_device_catalog("nmr_2278")
+
+@pytest.fixture
+def legacy_device():
+    """登记一台临时历史接口设备（含一个可见动作与一个隐藏动作），用完注销。"""
+    register_device(
+        DeviceResource(
+            device_id=LEGACY_DEVICE_ID,
+            name="历史设备",
+            category=LEGACY_CATEGORY,
+            adapter_type="local",
+        )
+    )
+    visible = DeviceCapability(
+        capability_key="legacy_demo.start_task",
+        device_category=LEGACY_CATEGORY,
+        name="开始任务",
+        description="启动任务",
+        step_mode="auto",
+        parameter_schema={
+            "type": "object",
+            "properties": {"batch_id": {"type": "number"}},
+            "required": ["batch_id"],
+        },
+    )
+    hidden = DeviceCapability(
+        capability_key="legacy_demo.health_check",
+        device_category=LEGACY_CATEGORY,
+        name="健康检查",
+        description="隐藏探活",
+        step_mode="hidden",
+    )
+    register_capability(visible)
+    register_capability(hidden)
+    yield
+    unregister_device(LEGACY_DEVICE_ID)
+    unregister_capability(visible.capability_key)
+    unregister_capability(hidden.capability_key)
+
+
+def test_legacy_device_catalog_lists_visible_actions(legacy_device) -> None:
+    """历史接口设备的目录来自代码注册的能力，不含隐藏动作。"""
+    catalog = build_device_catalog(LEGACY_DEVICE_ID)
 
     keys = [item["action_key"] for item in catalog["actions"]]
     assert catalog["standard"] is False
     assert catalog["task_types"] == []
-    assert "nmr.start_task" in keys
-    assert "nmr.health_check" not in keys
-    start_task = next(item for item in catalog["actions"] if item["action_key"] == "nmr.start_task")
+    assert "legacy_demo.start_task" in keys
+    assert "legacy_demo.health_check" not in keys
+    start_task = next(
+        item for item in catalog["actions"] if item["action_key"] == "legacy_demo.start_task"
+    )
     assert start_task["parameter_schema"]["required"] == ["batch_id"]
     assert catalog["revision"].startswith("sha256:")
 
@@ -244,15 +287,15 @@ def test_catalog_route_requires_login(monkeypatch) -> None:
     assert response.status_code == 401
 
 
-def test_catalog_route_returns_catalog() -> None:
+def test_catalog_route_returns_catalog(legacy_device) -> None:
     """目录接口返回带版本的设备能力目录。"""
     client = TestClient(app)
 
-    response = client.get("/api/devices/nmr_2278/catalog")
+    response = client.get(f"/api/devices/{LEGACY_DEVICE_ID}/catalog")
 
     assert response.status_code == 200
     body = response.json()
-    assert body["device_key"] == "nmr_2278"
+    assert body["device_key"] == LEGACY_DEVICE_ID
     assert body["revision"].startswith("sha256:")
     assert "actions" in body and "task_types" in body
 

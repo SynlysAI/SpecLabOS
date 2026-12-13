@@ -59,7 +59,7 @@ flowchart LR
     PKG[设备包 raman 等]
   end
   SYNC -->|GET /api/v1/devices| LIST
-  ADP -->|/d/设备标识/api/v1/…| FAC --> TM --> PKG --> DEV[厂商设备接口]
+  ADP -->|/devices/设备标识/api/v1/…| FAC --> TM --> PKG --> DEV[厂商设备接口]
 ```
 
 ```text
@@ -192,7 +192,7 @@ class RamanDevice(Device):
 
 ### 5.5 接口
 
-每台设备一个标准入口，前缀 `/d/{device_id}/api/v1`：
+每台设备一个标准入口，前缀 `/devices/{device_id}/api/v1`：
 
 | 接口 | 级别 | 说明 |
 | --- | --- | --- |
@@ -207,7 +207,7 @@ class RamanDevice(Device):
 | `GET /tasks` | L1 | 按状态、任务类型过滤的任务列表，分页 |
 
 - 能力声明固定为 `task.create`、`task.stop`、`task.start`、`task.list`。暂停、继续、方法模板、任务删除、事件回调这次不实现。
-- 平台给设备配的地址就是 `http://网关/d/{device_id}`，现有的标准客户端会自己补上 `/api/v1`，不用改。
+- 平台给设备配的地址就是 `http://网关/devices/{device_id}`，现有的标准客户端会自己补上 `/api/v1`，不用改。
 
 网关级接口：
 
@@ -231,7 +231,7 @@ class RamanDevice(Device):
   "sim": false,
   "display_order": 4,
   "status_timeout_seconds": 2,
-  "base_path": "/d/raman_2278",
+  "base_path": "/devices/raman_2278",
   "info": { "capabilities": ["task.create"], "task_types": [] }
 }
 ```
@@ -276,7 +276,7 @@ gateway:
 新增网关同步服务和一个后台线程，线程的写法参照现有的 SmartAccess 超时扫描器。
 
 - **时机**：后端启动时在内置设备加载之后同步一次，之后每隔 `sync_interval_seconds` 同步一次。
-- **注册**：对清单里的每台设备，注册成 `standard_api` 类型的设备，能力为该厂商的一组标准能力，接口地址指向 `http://网关/d/{device_id}`，令牌取 `token_env` 指向的环境变量，状态查询超时取清单里的 `status_timeout_seconds`。名称、位置、分类、设备类型取清单里的值，排序值取 `display_order`，模拟标记取 `sim`。
+- **注册**：对清单里的每台设备，注册成 `standard_api` 类型的设备，能力为该厂商的一组标准能力，接口地址指向 `http://网关/devices/{device_id}`，令牌取 `token_env` 指向的环境变量，状态查询超时取清单里的 `status_timeout_seconds`。名称、位置、分类、设备类型取清单里的值，排序值取 `display_order`，模拟标记取 `sim`。
 - **增删改**：按设备标识比对。新出现的注册，信息变了的更新，清单里不再有的注销。只注销由网关注册过的设备，不动内置设备。
 - **网关不可达**：保留上一次的清单并记日志，设备状态巡检会把这些设备标为离线。
 - **与内置设备撞标识**：网关注册的设备覆盖同标识的内置设备，并记一条警告。迁移期间才会有这种情况。

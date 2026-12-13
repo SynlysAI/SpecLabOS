@@ -29,7 +29,7 @@ from app.api.routes import admin as admin_routes
 from app.core.config import Settings, get_settings
 from app.core.mongo import reset_mongo_client
 from app.runtime import (
-    get_gateway_sync_runner,
+    get_embedded_gateway,
     get_smartaccess_node_sweeper,
     get_smartaccess_run_sweeper,
     get_workflow_dispatcher,
@@ -129,15 +129,14 @@ def create_app(
         get_smartaccess_node_sweeper().stop()
 
     @application.on_event("startup")
-    def _start_gateway_sync() -> None:
-        """配置了设备网关地址时启动同步线程；线程启动后会立刻同步一次。"""
-        if get_settings().gateway.url.strip():
-            get_gateway_sync_runner().start()
+    def _start_embedded_gateway() -> None:
+        """启动内置设备网关：按 config/gateway.yaml 加载设备包并启动到期清理线程。"""
+        get_embedded_gateway().start_background()
 
     @application.on_event("shutdown")
-    def _stop_gateway_sync() -> None:
-        """停止设备网关同步线程。"""
-        get_gateway_sync_runner().stop()
+    def _stop_embedded_gateway() -> None:
+        """优雅关闭内置设备网关：先停在跑任务，再关账本。"""
+        get_embedded_gateway().shutdown()
 
     # 生产模式：托管前端静态文件
     if _FRONTEND_DIST.is_dir():

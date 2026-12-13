@@ -113,16 +113,15 @@ cd backend
 conda run -n SpecLabOS python -m mock_devices.standard_device --port 8021
 ```
 
-## 设备网关
+## 内置设备网关
 
-没按《实验室设备接入 API 标准》实现的设备，通过设备网关接入：网关把每台设备包成标准接口，平台只认标准接口。一台设备一个设备包，新增设备只动网关，不改平台代码。
+没按《实验室设备接入 API 标准》实现的设备，由内置设备网关（`backend/app/device_gateway/`）统一封装成标准接口并在后端进程内直连运行。原有全部 12 台 API 接入设备（Raman、NMR、PI、GPC、IR、LCMS、Resin×3、Metal/Cat/Micro 工位）均已迁入设备包，一台设备一个目录，新增设备只动设备包与配置，不改平台核心代码。
 
-- 启动：按 `device-gateway/config/gateway.example.yaml` 准备好配置后，`cd device-gateway && conda run -n SpecLabOS python main.py`，默认监听 8030 端口。
-- 平台配置：`config.yaml` 里加 `gateway.url`、`gateway.token_env`、`gateway.sync_interval_seconds`；后端启动后自动从网关发现设备。
-- 接口：每台设备一个标准入口 `/d/{device_id}/api/v1/…`；网关级 `GET /api/v1/devices` 与 `GET /api/v1/health`。
-- 界面上的按钮（如采集表单的「镜头对焦」）通过平台的 `POST /api/devices/{device_key}/tasks/run` 同步执行设备任务。
+- 配置：按 `config/gateway.example.yaml` 复制生成不入库的 `config/gateway.yaml`，填写各台设备的模拟开关与厂商地址；重启 SpecLabOS 后端即自动加载，不需要单独启动网关进程。
+- 任务账本：SQLite 账本默认存于 `data/gateway.sqlite3`，支持幂等、每设备串行执行、重启恢复中断任务与到期自动清理。
+- 界面直调：界面上的按钮（如采集表单的「镜头对焦」）通过平台的 `POST /api/devices/{device_key}/tasks/run` 同步执行设备任务。
 
-编写设备包、把现有设备迁进网关的说明见 [device-gateway/README.md](device-gateway/README.md)。
+编写新设备包的详细说明见 [backend/app/device_gateway/README.md](backend/app/device_gateway/README.md)。
 
 ## SmartDataHub 数据入库
 

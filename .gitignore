@@ -9,6 +9,8 @@ frontend/dist/
 .agents
 config.yaml
 config/devices.yaml
+config/gateway.yaml
+data/
 .conda
 .playwright
 .playwright-cli

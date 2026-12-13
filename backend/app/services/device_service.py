@@ -15,19 +15,7 @@ from app.domain.device import DeviceResource
 from app.services.smartaccess_device_service import SmartAccessDeviceService
 
 
-DEVICE_DISPLAY_ORDER = {
-    "nmr_2278": 0,
-    "pi_2278": 1,
-    "gpc_2278": 2,
-    "ir_2278": 3,
-    "lcms_2278": 5,
-    "resin_2278": 6,
-    "resin_2278_2": 7,
-    "resin_1438": 8,
-    "metal_108": 9,
-    "cat_108": 10,
-    "micro_108": 11,
-}
+DEVICE_DISPLAY_ORDER: dict[str, int] = {}
 
 
 class DeviceService:

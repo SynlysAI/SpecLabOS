@@ -154,12 +154,25 @@ def test_missing_token_env_yields_empty_token(tmp_path, monkeypatch) -> None:
 
 def test_build_client_rejects_non_standard_device() -> None:
     """不是标准接口设备的，不给构造客户端。"""
+    from app.devices.registry import register_device, unregister_device
+    from app.domain.device import DeviceResource
+
+    register_device(
+        DeviceResource(
+            device_id="non-std-config-demo",
+            name="非标准设备",
+            category="测试",
+            adapter_type="local",
+        )
+    )
     try:
-        build_standard_client("nmr_2278")
+        build_standard_client("non-std-config-demo")
     except StandardApiError as exc:
         assert "不是标准接口设备" in exc.message
     else:
         raise AssertionError("应当抛出 StandardApiError")
+    finally:
+        unregister_device("non-std-config-demo")
 
 
 def test_build_client_requires_base_url(tmp_path) -> None:

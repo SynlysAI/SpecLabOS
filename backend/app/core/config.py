@@ -99,19 +99,6 @@ class DeviceLogSettings(BaseModel):
     raman_window_days: int = 3
 
 
-class ApiEndpointSettings(BaseModel):
-    """通用接口地址配置。"""
-
-    base_url: str = ""
-    timeout: int = 30
-
-
-class ResinApiSettings(ApiEndpointSettings):
-    """Resin 接口配置。"""
-
-    devices: dict[str, str] = Field(default_factory=dict)
-
-
 class SciverseApiSettings(BaseModel):
     """Sciverse 科学文献检索 API 配置。"""
 
@@ -129,16 +116,10 @@ class DianshiApiSettings(BaseModel):
 
 
 class ApiSettings(BaseModel):
-    """外部设备接口配置。"""
+    """外部服务接口配置。"""
 
     sciverse: SciverseApiSettings = Field(default_factory=SciverseApiSettings)
     dianshi: DianshiApiSettings = Field(default_factory=DianshiApiSettings)
-    gpc: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    resin: ResinApiSettings = Field(default_factory=ResinApiSettings)
-    station: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    pi: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    nmr: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
-    lcms: ApiEndpointSettings = Field(default_factory=ApiEndpointSettings)
 
 
 class RuntimeSettings(BaseModel):
@@ -176,16 +157,6 @@ class LlmSettings(BaseModel):
     model: str = "gpt-3.5-turbo"
 
 
-class GatewaySettings(BaseModel):
-    """设备网关配置。"""
-
-    # 网关地址；为空时设备发现关闭
-    url: str = ""
-    # 存放网关访问令牌的环境变量名
-    token_env: str = "DEVICE_GATEWAY_TOKEN"
-    sync_interval_seconds: int = Field(default=60, ge=1)
-
-
 class Settings(BaseModel):
     """系统总配置。"""
 
@@ -202,7 +173,6 @@ class Settings(BaseModel):
     apis: ApiSettings = Field(default_factory=ApiSettings)
     runtime: RuntimeSettings
     devices: DeviceSettings = Field(default_factory=DeviceSettings)
-    gateway: GatewaySettings = Field(default_factory=GatewaySettings)
     llm: LlmSettings = Field(default_factory=LlmSettings)
 
 

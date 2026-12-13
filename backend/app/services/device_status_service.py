@@ -31,24 +31,9 @@ class StatusProbeSpec:
     timeout_seconds: float = DEFAULT_STATUS_TIMEOUT_SECONDS
 
 
-STATUS_PROBE_SPECS: dict[str, StatusProbeSpec] = {
-    "nmr_2278": StatusProbeSpec("nmr.list_templates", source="nmr_check"),
-    "gpc_2278": StatusProbeSpec("gpc.get_device_status_detail"),
-    "pi_2278": StatusProbeSpec("pi.health_check", source="health_api"),
-    "metal_108": StatusProbeSpec("metal_108.health_check", source="health_api"),
-    "cat_108": StatusProbeSpec("cat_108.health_check", source="health_api"),
-    "micro_108": StatusProbeSpec("micro_108.health_check", source="health_api"),
-}
+STATUS_PROBE_SPECS: dict[str, StatusProbeSpec] = {}
 
-TCP_PROBE_DEVICE_IDS = {
-    "nmr_2278",
-    "gpc_2278",
-    "ir_2278",
-    "lcms_2278",
-    "resin_2278",
-    "resin_2278_2",
-    "resin_1438",
-}
+TCP_PROBE_DEVICE_IDS: set[str] = set()
 
 
 class DeviceStatusService:
@@ -333,22 +318,13 @@ class DeviceStatusService:
         Returns:
             该设备需要探测的基础服务地址列表。
         """
-        settings = get_settings()
-        if device_id == "nmr_2278":
-            return [settings.apis.nmr.base_url] if settings.apis.nmr.base_url else []
-        if device_id == "gpc_2278":
-            return [settings.apis.gpc.base_url] if settings.apis.gpc.base_url else []
-        if device_id == "pi_2278":
-            return [settings.apis.pi.base_url] if settings.apis.pi.base_url else []
-        if device_id == "lcms_2278":
-            return [settings.apis.lcms.base_url] if settings.apis.lcms.base_url else []
-        if device_id.startswith("resin_"):
-            base_url = (
-                settings.apis.resin.devices.get(device_id)
-                or settings.apis.resin.base_url
-            )
-            return [base_url] if base_url else []
-        return []
+        item_config = get_settings().devices.items.get(device_id)
+        if item_config is None:
+            return []
+        return DeviceStatusService._resolve_config_status_urls(
+            item_config.endpoints,
+            item_config.status_endpoints,
+        )
 
     @staticmethod
     def _probe_tcp_urls(

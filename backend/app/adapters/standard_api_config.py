@@ -100,22 +100,29 @@ def build_standard_client(
 ) -> StandardApiClient:
     """为标准接口设备构造接口客户端。
 
-    地址取设备实例配置的 endpoints.base_url，令牌取 endpoints.auth_token_env
-    指向的环境变量。实例配置可以在不入库的 config/devices.yaml 里覆盖。
+    由内置设备网关托管的设备直接返回进程内客户端（零 HTTP 环回）；
+    直连外部标准设备时，地址取设备实例配置的 endpoints.base_url，
+    令牌取 endpoints.auth_token_env 指向的环境变量。
 
     Args:
         device_id: 设备标识。
         requester: 替换默认 HTTP 请求函数，测试用。
 
     Returns:
-        接口客户端。
+        标准设备接口客户端（进程内客户端或 HTTP 客户端）。
 
     Raises:
-        StandardApiError: 设备不是标准接口设备，或者没有配置接口地址。
+        StandardApiError: 设备不是标准接口设备，或者外部设备没有配置接口地址。
     """
     spec = get_standard_device_spec(device_id)
     if spec is None:
         raise StandardApiError(f"设备 {device_id} 不是标准接口设备")
+    if requester is None:
+        from app.device_gateway.local_client import get_inprocess_client
+
+        inprocess_client = get_inprocess_client(device_id)
+        if inprocess_client is not None:
+            return inprocess_client
     item = get_settings().devices.items.get(device_id)
     endpoints = dict(getattr(item, "endpoints", None) or {})
     base_url = str(endpoints.get("base_url") or "").strip()
