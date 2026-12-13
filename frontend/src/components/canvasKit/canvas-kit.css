@@ -304,8 +304,23 @@
   border-radius: 9px;
   box-shadow: 0 1px 3px rgba(23, 35, 58, 0.08);
   transition:
+    width 0.16s ease,
     box-shadow 0.15s,
     border-color 0.15s;
+}
+
+.sa-canvas-node.is-expanded {
+  width: var(--node-expanded-width, 316px);
+}
+
+/* 展开的节点层级高于普通节点；当前选中或正在编辑的节点浮在最上层。 */
+.sa-canvas-flow .react-flow__node:has(.sa-canvas-node.is-expanded) {
+  z-index: 20 !important;
+}
+
+.sa-canvas-flow .react-flow__node.selected,
+.sa-canvas-flow .react-flow__node:focus-within {
+  z-index: 1000 !important;
 }
 
 .sa-canvas-node:hover {
@@ -433,7 +448,7 @@
 }
 
 .sa-canvas-node__form {
-  padding: 10px 11px 12px;
+  padding: 12px 14px 14px;
   background: #fff;
   border-top: 1px dashed #e6e9ef;
   border-radius: 0 0 8px 8px;
@@ -443,19 +458,39 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 7px;
+  margin-top: 8px;
 }
 
 .sa-canvas-field__label {
   flex: none;
-  width: 88px;
+  width: 102px;
   font-size: 12px;
   color: #475467;
+  line-height: 1.4;
+  word-break: break-word;
 }
 
 .sa-canvas-field__control {
   flex: 1;
   min-width: 0;
+}
+
+/* 长文本、JSON、嵌套对象与专用复合表单使用上下布局，占满整行宽度。 */
+.sa-canvas-field.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.sa-canvas-field.is-stacked .sa-canvas-field__label {
+  width: 100%;
+  font-weight: 500;
+  color: #344054;
+}
+
+.sa-canvas-field.is-stacked .sa-canvas-field__control {
+  width: 100%;
 }
 
 /* 下拉框旁边带一个小按钮的行（如视图旁的截图预览）。 */

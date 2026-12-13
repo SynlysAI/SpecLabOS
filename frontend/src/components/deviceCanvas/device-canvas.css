@@ -35,6 +35,24 @@
   flex: none;
 }
 
+.dc-ref-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.dc-ref-textarea__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dc-json-textarea {
+  font-family: var(--sa-canvas-mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .dc-canvas-alert {
   border-radius: 0;
 }

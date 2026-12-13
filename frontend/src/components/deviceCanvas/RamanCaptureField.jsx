@@ -130,7 +130,8 @@ export default function RamanCaptureField({ value, onChange, disabled = false })
           </Row>
         ) : (
           <JsonField
-            rows={5}
+            minRows={6}
+            maxRows={14}
             value={value}
             onChange={onChange}
             disabled={disabled}

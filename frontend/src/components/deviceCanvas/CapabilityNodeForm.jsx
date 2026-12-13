@@ -154,7 +154,7 @@ export default function CapabilityNodeForm({
                   onChange={(event) => setParam("task_type", event.target.value)}
                 />
               </Field>
-              <Field label="params">
+              <Field label="params" stacked>
                 <JsonField
                   value={safe.params?.params}
                   onChange={(value) => setParam("params", value)}
@@ -255,10 +255,10 @@ export default function CapabilityNodeForm({
           />
         </>
       )}
-      <Field label="步骤说明">
+      <Field label="步骤说明" stacked>
         <Input.TextArea
           size="small"
-          rows={2}
+          autoSize={{ minRows: 2, maxRows: 6 }}
           disabled={disabled}
           value={safe.description ?? ""}
           placeholder="记录这一步的目的或注意事项"

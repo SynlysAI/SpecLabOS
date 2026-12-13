@@ -23,6 +23,7 @@ export function buildDeviceNodeMeta(catalog) {
       color: KIND_COLORS.legacy,
       icon: "capability",
       showId: true,
+      expandedWidth: 400,
       summarize: createCapabilitySummarizer(catalog),
       FormComponent: CapabilityNodeForm,
     },
@@ -32,6 +33,7 @@ export function buildDeviceNodeMeta(catalog) {
       color: KIND_COLORS.wait,
       icon: "wait",
       showId: true,
+      expandedWidth: 296,
       summarize: (data) => ({
         title: "等待",
         detail: `${data?.waitSeconds ?? WAIT_SECONDS_DEFAULT} 秒`,

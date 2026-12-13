@@ -81,32 +81,30 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   }, [nodes, edges, model, setNodes]);
 
   /**
-   * 同一时刻只展开一个节点（展开即选中）。React Flow 在按下和开始拖动时也会自己改选中态，
-   * 这里始终以展开态为准，所以拖动不会展开节点，只有点击卡片才会切换。
+   * 各节点独立维护展开态，支持同时展开多个节点：
+   * 拖动节点不会触发 onNodeClick（不展开），点击画布空白处或点击其它节点都不会收起已展开节点，
+   * 只有再次点击该节点头部或删除该节点时才会收起。
    */
-  const [expandedId, setExpandedId] = useState(null);
-  useEffect(() => {
-    setNodes((current) => {
-      let changed = false;
-      const next = current.map((node) => {
-        const want = node.id === expandedId;
-        if (Boolean(node.selected) !== want) {
-          changed = true;
-          return { ...node, selected: want };
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
+
+  /** 点击节点卡片：独立切换该节点的展开/收起状态；起止节点不参与展开。 */
+  const onNodeClick = useCallback(
+    (_event, node) => {
+      if (nodeMeta?.[node.type]?.kind === "terminal") {
+        return;
+      }
+      setExpandedIds((current) => {
+        const next = new Set(current);
+        if (next.has(node.id)) {
+          next.delete(node.id);
+        } else {
+          next.add(node.id);
         }
-        return node;
+        return next;
       });
-      return changed ? next : current;
-    });
-  }, [nodes, expandedId, setNodes]);
-
-  /** 点击节点卡片：未展开则展开，已展开则收起。 */
-  const onNodeClick = useCallback((_event, node) => {
-    setExpandedId((current) => (current === node.id ? null : node.id));
-  }, []);
-
-  /** 点击画布空白：收起当前展开的节点。 */
-  const onPaneClick = useCallback(() => setExpandedId(null), []);
+    },
+    [nodeMeta]
+  );
 
   /**
    * 在指定位置添加节点；未指定位置时新节点落在结束节点原来的位置。
@@ -162,6 +160,14 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
       const next = model.removeNode(nodes, edges, nodeId);
       setNodes(next.nodes);
       setEdges(next.edges);
+      setExpandedIds((current) => {
+        if (!current.has(nodeId)) {
+          return current;
+        }
+        const updated = new Set(current);
+        updated.delete(nodeId);
+        return updated;
+      });
     },
     [nodes, edges, model, setNodes, setEdges]
   );
@@ -199,8 +205,21 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
   const onBeforeDelete = useCallback(
     (deletion) => {
       const next = model.applyDeletion(nodes, edges, deletion);
+      const deletedIds = new Set((deletion?.nodes || []).map((node) => node.id));
       setNodes(next.nodes);
       setEdges(next.edges);
+      if (deletedIds.size > 0) {
+        setExpandedIds((current) => {
+          let changed = false;
+          const updated = new Set(current);
+          deletedIds.forEach((id) => {
+            if (updated.delete(id)) {
+              changed = true;
+            }
+          });
+          return changed ? updated : current;
+        });
+      }
       return false;
     },
     [nodes, edges, model, setNodes, setEdges]
@@ -245,7 +264,14 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
       autoLayout: () => setNodes((current) => model.autoLayout(current, edges)),
       fitView: (options) => fitView(options),
       focusNode: (nodeId) => {
-        setExpandedId(nodeId);
+        setExpandedIds((current) => {
+          if (current.has(nodeId)) {
+            return current;
+          }
+          const updated = new Set(current);
+          updated.add(nodeId);
+          return updated;
+        });
         fitView({ nodes: [{ id: nodeId }], duration: 400, maxZoom: 1 });
       },
     }),
@@ -258,10 +284,11 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
       removeNode: removeNodeById,
       issues: issues || [],
       readOnly: Boolean(readOnly),
+      expandedNodeIds: expandedIds,
       getPreviousNodes,
       ...(contextValue || {}),
     }),
-    [updateNodeData, removeNodeById, issues, readOnly, getPreviousNodes, contextValue]
+    [updateNodeData, removeNodeById, issues, readOnly, expandedIds, getPreviousNodes, contextValue]
   );
 
   return (
@@ -276,7 +303,6 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           onConnect={onConnect}
           onNodeClick={onNodeClick}
-          onPaneClick={onPaneClick}
           connectionRadius={30}
           onBeforeDelete={onBeforeDelete}
           onDrop={onDrop}

@@ -6,6 +6,8 @@ import ReferenceInput from "./ReferenceInput";
 /** 对象最多嵌套的层数：根、一层、二层；更深的改用 JSON 输入。 */
 const MAX_OBJECT_DEPTH = 2;
 const FULL_WIDTH = { width: "100%" };
+const LONG_TEXT_NAME_PATTERN = /(plan|script|content|prompt|template|sql|code|body|note|description)$/i;
+const LONG_TEXT_DESC_PATTERN = /(方案文本|多行|脚本|正文|模板文本)/;
 
 /**
  * 把值转成 JSON 文本；空值返回空串，字符串原样返回。
@@ -24,19 +26,86 @@ function stringify(value) {
 }
 
 /**
+ * 判断字符串字段是否适合渲染为多行大文本框。
+ *
+ * Args:
+ *     name: 字段名。
+ *     definition: 字段的 JSON Schema。
+ *
+ * Returns:
+ *     需要多行文本输入框时返回 true。
+ */
+function isLongTextField(name, definition) {
+  if (!definition || definition.type !== "string" || Array.isArray(definition.enum)) {
+    return false;
+  }
+  if (
+    definition.format === "textarea" ||
+    definition.ui_widget === "textarea" ||
+    definition["x-widget"] === "textarea"
+  ) {
+    return true;
+  }
+  if (typeof definition.maxLength === "number" && definition.maxLength > 100) {
+    return true;
+  }
+  return (
+    LONG_TEXT_NAME_PATTERN.test(String(name || "")) ||
+    LONG_TEXT_DESC_PATTERN.test(String(definition.description || ""))
+  );
+}
+
+/**
+ * 判断字段是否需要上下布局以占满整行宽度。
+ *
+ * Args:
+ *     name: 字段名。
+ *     definition: 字段的 JSON Schema。
+ *     hasOverride: 是否有专用复合覆盖组件。
+ *
+ * Returns:
+ *     需要上下布局占满整行时返回 true。
+ */
+function shouldStackField(name, definition, hasOverride) {
+  if (hasOverride) {
+    return true;
+  }
+  if (!definition || Array.isArray(definition.enum)) {
+    return false;
+  }
+  if (isLongTextField(name, definition)) {
+    return true;
+  }
+  return (
+    definition.type === "array" ||
+    definition.type === "object" ||
+    !["boolean", "number", "integer", "string"].includes(definition.type)
+  );
+}
+
+/**
  * JSON 文本框：失焦时解析，解析成功才把值写回，解析失败标红并保留输入。
+ * 使用自适应高度与等宽字体，便于阅读与编辑结构化参数。
  *
  * Args:
  *     props.value: 当前值。
  *     props.onChange: 值变化回调。
  *     props.disabled: 只读时为 true。
  *     props.placeholder: 占位提示。
- *     props.rows: 行数，默认 3。
+ *     props.minRows: 最小行数，默认 4。
+ *     props.maxRows: 最大行数，默认 12。
  *
  * Returns:
  *     JSON 文本框元素。
  */
-export function JsonField({ value, onChange, disabled = false, placeholder = "输入 JSON", rows = 3 }) {
+export function JsonField({
+  value,
+  onChange,
+  disabled = false,
+  placeholder = "输入 JSON",
+  minRows = 4,
+  maxRows = 12,
+}) {
   const [text, setText] = useState(() => stringify(value));
   const [invalid, setInvalid] = useState(false);
   const lastEmitted = useRef(undefined);
@@ -72,7 +141,8 @@ export function JsonField({ value, onChange, disabled = false, placeholder = "�
   return (
     <Input.TextArea
       size="small"
-      rows={rows}
+      className="dc-json-textarea"
+      autoSize={{ minRows, maxRows }}
       disabled={disabled}
       value={text}
       placeholder={placeholder}
@@ -84,20 +154,21 @@ export function JsonField({ value, onChange, disabled = false, placeholder = "�
 }
 
 /**
- * 表单的一行：左侧字段名，右侧控件。
+ * 表单的一行：短字段左右排布，宽控件（多行文本、JSON、嵌套对象、专用表单）上下排布占满整行。
  *
  * Args:
  *     props.label: 字段名。
  *     props.required: 必填时为 true，字段名前标红。
  *     props.description: 字段说明，悬停显示。
+ *     props.stacked: 为 true 时上下排布，控件占满整行。
  *     props.children: 控件。
  *
  * Returns:
  *     一行表单。
  */
-export function Field({ label, required, description, children }) {
+export function Field({ label, required, description, stacked = false, children }) {
   return (
-    <div className="sa-canvas-field">
+    <div className={`sa-canvas-field${stacked ? " is-stacked" : ""}`}>
       <span className="sa-canvas-field__label">
         {required ? <span className="dc-required">*</span> : null}
         <Tooltip title={description}>{label}</Tooltip>
@@ -108,20 +179,21 @@ export function Field({ label, required, description, children }) {
 }
 
 /**
- * 按参数定义选控件：枚举用下拉，布尔用开关，数字与字符串用可引用的输入框，
- * 基本类型数组用标签输入，写明了字段的对象在深度允许时递归渲染，其余用 JSON 文本框。
+ * 按参数定义选控件：枚举用下拉，布尔用开关，数字与短字符串用可引用的单行输入框，
+ * 长文本用多行文本框，基本类型数组用标签输入，写明了字段的对象在深度允许时递归渲染，
+ * 其余用 JSON 文本框。
  *
  * Args:
  *     definition: 字段的 JSON Schema。
  *     current: 当前值。
  *     setValue: 写值的函数。
- *     context: 渲染所需的上下文，含 disabled、references、overrides、onChange、depth、path、required。
+ *     context: 渲染所需的上下文，含 name、disabled、references、onChange、depth、path、required。
  *
  * Returns:
  *     控件元素。
  */
 function renderControl(definition, current, setValue, context) {
-  const { disabled, references } = context;
+  const { disabled, references, name } = context;
   if (Array.isArray(definition.enum)) {
     return (
       <Select
@@ -156,12 +228,13 @@ function renderControl(definition, current, setValue, context) {
           references={references}
           min={definition.minimum}
           max={definition.maximum}
+          placeholder={definition.description}
         />
       );
     case "string":
       return (
         <ReferenceInput
-          kind="text"
+          kind={isLongTextField(name, definition) ? "textarea" : "text"}
           value={current}
           onChange={setValue}
           disabled={disabled}
@@ -180,6 +253,7 @@ function renderControl(definition, current, setValue, context) {
             disabled={disabled}
             style={FULL_WIDTH}
             value={items}
+            placeholder={definition.description}
             onChange={(next) => setValue(next)}
           />
         );
@@ -192,6 +266,7 @@ function renderControl(definition, current, setValue, context) {
             disabled={disabled}
             style={FULL_WIDTH}
             value={items.map(String)}
+            placeholder={definition.description}
             onChange={(next) =>
               setValue(
                 next.map((item) =>
@@ -202,7 +277,14 @@ function renderControl(definition, current, setValue, context) {
           />
         );
       }
-      return <JsonField value={current} onChange={setValue} disabled={disabled} />;
+      return (
+        <JsonField
+          value={current}
+          onChange={setValue}
+          disabled={disabled}
+          placeholder={definition.description ? `${definition.description}（JSON 数组）` : "输入 JSON 数组"}
+        />
+      );
     }
     case "object": {
       // 没写字段的对象没有可展开的输入项，整项交给 JSON 文本框；否则这一项填不了
@@ -232,7 +314,14 @@ function renderControl(definition, current, setValue, context) {
           </div>
         );
       }
-      return <JsonField value={current} onChange={setValue} disabled={disabled} />;
+      return (
+        <JsonField
+          value={current}
+          onChange={setValue}
+          disabled={disabled}
+          placeholder={definition.description ? `${definition.description}（JSON 对象）` : "输入 JSON 对象"}
+        />
+      );
     }
     default:
       return <JsonField value={current} onChange={setValue} disabled={disabled} />;
@@ -279,17 +368,20 @@ export default function SchemaFields({
         const isRequired = required.has(name);
         const setValue = (next) => onChange(path, next);
         const Override = overrides[path];
+        const stacked = shouldStackField(name, definition, Boolean(Override));
         return (
           <Field
             key={path}
             label={name}
             required={isRequired}
             description={definition.description}
+            stacked={stacked}
           >
             {Override ? (
               <Override value={current} onChange={setValue} disabled={disabled} />
             ) : (
               renderControl(definition, current, setValue, {
+                name,
                 disabled,
                 references,
                 onChange,

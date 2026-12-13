@@ -43,20 +43,28 @@ export default function CanvasNode({ id, type, data, selected }) {
     );
   }
 
+  const expanded = actions.expandedNodeIds
+    ? actions.expandedNodeIds.has(id)
+    : Boolean(selected);
   const nodeIssues = (actions.issues || []).filter((issue) => issue.node_id === id);
   const { title, detail } = meta.summarize
     ? meta.summarize(data, type)
     : { title: meta.label, detail: "" };
   const className = [
     "sa-canvas-node",
-    selected ? "is-selected" : "",
+    expanded || selected ? "is-selected" : "",
+    expanded && meta.FormComponent ? "is-expanded" : "",
     nodeIssues.length ? "has-error" : "",
   ]
     .filter(Boolean)
     .join(" ");
+  const nodeStyle = {
+    "--node-color": color,
+    ...(meta.expandedWidth ? { "--node-expanded-width": `${meta.expandedWidth}px` } : {}),
+  };
 
   return (
-    <div className={className} style={{ "--node-color": color }}>
+    <div className={className} style={nodeStyle}>
       <Handle type="target" position={Position.Left} className="sa-canvas-handle" />
       <div className="sa-canvas-node__header">
         <span className="sa-canvas-node__icon">
@@ -98,7 +106,7 @@ export default function CanvasNode({ id, type, data, selected }) {
           {issue.message}
         </div>
       ))}
-      {selected && meta.FormComponent ? (
+      {expanded && meta.FormComponent ? (
         <div
           className="nodrag nowheel sa-canvas-node__form"
           onClick={(event) => event.stopPropagation()}
