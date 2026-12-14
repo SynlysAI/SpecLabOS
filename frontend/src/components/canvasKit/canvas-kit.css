@@ -614,6 +614,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   padding: 10px 12px;
   background: #f7f8fc;
   border: 1px solid transparent;
@@ -663,7 +664,10 @@
 }
 
 .sa-canvas-picker__name {
+  overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sa-canvas-picker__meta {

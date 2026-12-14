@@ -318,6 +318,57 @@
   line-height: 1.45;
 }
 
+/* ---------- 选择工站群：复用选设备窗口的卡片，补充图标、描述与选中标记 ---------- */
+
+.ms-group-option {
+  position: relative;
+  align-items: flex-start;
+}
+
+.ms-group-option__thumb {
+  color: #1f5eff;
+  background: color-mix(in srgb, #1f5eff 8%, #fff);
+  border-color: color-mix(in srgb, #1f5eff 20%, #fff);
+  font-size: 20px;
+}
+
+.ms-group-picker__list {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.ms-group-option__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 22px;
+}
+
+.ms-group-option__detail {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #98a2b3;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.ms-group-option__check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  font-size: 15px;
+  color: #1f5eff;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.ms-group-option__check.is-on {
+  opacity: 1;
+}
+
 /* ---------- 导入模板弹窗 ---------- */
 
 .ms-import {
@@ -353,14 +404,4 @@
   font-size: 12px;
   color: #98a2b3;
   font-family: Consolas, "SF Mono", "Courier New", monospace;
-}
-
-/* ---------- 模板列表页 ---------- */
-
-.ms-list-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
 }

@@ -1,6 +1,19 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Card, Empty, Popconfirm, Space, Table, Tag, Typography, message } from "antd";
+import {
+  Button,
+  Card,
+  Empty,
+  Form,
+  Input,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -19,7 +32,14 @@ import {
   saveMsTemplate,
 } from "../services/multiStationStore";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
+
+/** 工位群筛选项里“未选工站群”的取值。 */
+const NO_GROUP = "none";
+/** 工站群筛选项里“全部”的取值。 */
+const ALL_GROUPS = "all";
+/** 筛选表单的初始值。 */
+const EMPTY_FILTERS = { keyword: "", group: ALL_GROUPS };
 
 /**
  * 统计父图里各类节点的数量。
@@ -36,7 +56,20 @@ function countNodes(graph, type) {
 }
 
 /**
- * 多工站调度模板列表页：新建、编辑、查看、删除与载入演示模板。
+ * 取一条流程的完整地址（模板 ID 加版本），用于跳转画布。
+ *
+ * Args:
+ *     record: 流程记录。
+ *
+ * Returns:
+ *     不带模式后缀的画布地址。
+ */
+function canvasBase(record) {
+  return `/multi-station-canvas/${encodeURIComponent(record.template_id)}/${encodeURIComponent(record.template_version)}`;
+}
+
+/**
+ * 多工站调度列表页：新建、编辑、查看、删除、载入演示模板，布局与单设备工作流模板页一致。
  *
  * Returns:
  *     列表页面。
@@ -47,9 +80,11 @@ export default function MultiStationTemplatesPage() {
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [groupNames, setGroupNames] = useState({});
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [filterForm] = Form.useForm();
 
   /**
-   * 重新读取模板列表与工站群名称。
+   * 重新读取流程列表与工站群名称。
    */
   function load() {
     setLoading(true);
@@ -71,111 +106,32 @@ export default function MultiStationTemplatesPage() {
     load();
   }, []);
 
-  const columns = useMemo(
+  const groupOptions = useMemo(
     () => [
-      {
-        title: "名称",
-        dataIndex: "name",
-        render: (value, record) => (
-          <Space direction="vertical" size={0}>
-            <Text strong>{value || record.template_id}</Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {record.template_id}@{record.template_version}
-            </Text>
-          </Space>
-        ),
-      },
-      {
-        title: "工站群",
-        key: "group",
-        render: (_, record) =>
-          record.group_id ? (
-            <Tag color="cyan">{groupNames[record.group_id] || record.group_id}</Tag>
-          ) : (
-            <Tag>未选（演示）</Tag>
-          ),
-      },
-      {
-        title: "流程构成",
-        key: "composition",
-        render: (_, record) => (
-          <Space size={4} wrap>
-            <Tag color="blue">{countNodes(record.graph, "station")} 个工站</Tag>
-            <Tag color="orange">{countNodes(record.graph, "agv")} 次 AGV 转运</Tag>
-            {countNodes(record.graph, "confirm") ? <Tag color="purple">含人工确认</Tag> : null}
-          </Space>
-        ),
-      },
-      {
-        title: "子流程",
-        key: "subflows",
-        render: (_, record) => {
-          const stations = (record.graph?.nodes || []).filter((node) => node.type === "station");
-          const configured = stations.filter((node) => record.subgraphs?.[node.id]?.graph?.nodes?.length);
-          return `${configured.length} / ${stations.length} 个工站已配置`;
-        },
-      },
-      {
-        title: "备注",
-        dataIndex: "remark",
-        ellipsis: true,
-        render: (value) => value || "--",
-      },
-      {
-        title: "更新时间",
-        dataIndex: "updated_at",
-        width: 180,
-        render: (value) => (value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "--"),
-      },
-      {
-        title: "操作",
-        key: "actions",
-        width: 260,
-        render: (_, record) => (
-          <Space size={4}>
-            <Button
-              size="small"
-              type="link"
-              icon={<EditOutlined />}
-              onClick={() =>
-                navigate(
-                  `/multi-station-canvas/${encodeURIComponent(record.template_id)}/${encodeURIComponent(record.template_version)}/edit`
-                )
-              }
-            >
-              编辑
-            </Button>
-            <Button
-              size="small"
-              type="link"
-              icon={<EyeOutlined />}
-              onClick={() =>
-                navigate(
-                  `/multi-station-canvas/${encodeURIComponent(record.template_id)}/${encodeURIComponent(record.template_version)}`
-                )
-              }
-            >
-              查看
-            </Button>
-            <Popconfirm
-              title="删除这个版本？"
-              description="只删除该版本，其它版本不受影响。"
-              onConfirm={() => {
-                deleteMsTemplateVersion(record.template_id, record.template_version);
-                message.success("已删除");
-                load();
-              }}
-            >
-              <Button size="small" type="link" danger icon={<DeleteOutlined />}>
-                删除
-              </Button>
-            </Popconfirm>
-          </Space>
-        ),
-      },
+      { label: "全部工站群", value: ALL_GROUPS },
+      ...Object.entries(groupNames).map(([value, label]) => ({ value, label })),
+      { label: "未选工站群", value: NO_GROUP },
     ],
-    [navigate, groupNames]
+    [groupNames]
   );
+  const visibleItems = useMemo(() => {
+    const keyword = filters.keyword.trim().toLowerCase();
+    return items.filter((record) => {
+      if (filters.group === NO_GROUP && record.group_id) {
+        return false;
+      }
+      if (filters.group !== ALL_GROUPS && filters.group !== NO_GROUP && record.group_id !== filters.group) {
+        return false;
+      }
+      if (!keyword) {
+        return true;
+      }
+      return [record.template_id, record.template_version, record.name]
+        .join(" ")
+        .toLowerCase()
+        .includes(keyword);
+    });
+  }, [items, filters]);
 
   /**
    * 载入演示模板：挑两台可用的 API 设备组成一条父图。
@@ -202,39 +158,166 @@ export default function MultiStationTemplatesPage() {
     }
   }
 
+  const columns = useMemo(
+    () => [
+      {
+        title: "模板 ID",
+        dataIndex: "template_id",
+        width: 162,
+        render: (value) => <Text style={{ fontFamily: "Consolas, monospace" }}>{value}</Text>,
+      },
+      {
+        title: "版本",
+        dataIndex: "template_version",
+        width: 70,
+      },
+      {
+        title: "名称",
+        dataIndex: "name",
+        width: 130,
+        ellipsis: true,
+        render: (value, record) => value || record.template_id,
+      },
+      {
+        title: "工站群",
+        key: "group",
+        width: 108,
+        render: (_, record) =>
+          record.group_id ? (
+            <Tag color="cyan">{groupNames[record.group_id] || record.group_id}</Tag>
+          ) : (
+            <Tag>未选（演示）</Tag>
+          ),
+      },
+      {
+        title: "流程构成",
+        key: "composition",
+        width: 198,
+        render: (_, record) => (
+          <Space size={4} wrap>
+            <Tag color="blue">{countNodes(record.graph, "station")} 个工站</Tag>
+            <Tag color="orange">{countNodes(record.graph, "agv")} 次 AGV 转运</Tag>
+            {countNodes(record.graph, "confirm") ? <Tag color="purple">含人工确认</Tag> : null}
+          </Space>
+        ),
+      },
+      {
+        title: "子流程",
+        key: "subflows",
+        width: 112,
+        render: (_, record) => {
+          const stations = (record.graph?.nodes || []).filter((node) => node.type === "station");
+          const configured = stations.filter(
+            (node) => record.subgraphs?.[node.id]?.graph?.nodes?.length
+          );
+          return (
+            <Text title="已配置子流程的工站数 / 工站总数">
+              {configured.length} / {stations.length} 已配置
+            </Text>
+          );
+        },
+      },
+      {
+        title: "更新时间",
+        dataIndex: "updated_at",
+        width: 160,
+        render: (value) => (value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "--"),
+      },
+      {
+        title: "操作",
+        key: "actions",
+        width: 202,
+        render: (_, record) => (
+          <Space size={0}>
+            <Button type="link" size="small" icon={<EditOutlined />} onClick={() => navigate(`${canvasBase(record)}/edit`)}>
+              编辑
+            </Button>
+            <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => navigate(`${canvasBase(record)}/view`)}>
+              查看
+            </Button>
+            <Popconfirm
+              title="删除这个版本？"
+              description="只删除该版本，其它版本不受影响。"
+              onConfirm={() => {
+                deleteMsTemplateVersion(record.template_id, record.template_version);
+                message.success("已删除");
+                load();
+              }}
+            >
+              <Button type="link" danger size="small" icon={<DeleteOutlined />}>
+                删除
+              </Button>
+            </Popconfirm>
+          </Space>
+        ),
+      },
+    ],
+    [navigate, groupNames]
+  );
+
   return (
     <section className="page-section">
       <PageToolbar />
-      <div className="ms-list-head">
-        <div>
-          <Title level={5} style={{ marginBottom: 4 }}>
-            多工站调度
-          </Title>
-          <Text type="secondary">
-            用父图编排多个设备工站、AGV 转运与等待/人工确认；设备工站可下钻进入子图，编排该工站内部的单设备流程。
-          </Text>
-        </div>
-        <Space>
-          <Button
-            icon={<RocketOutlined />}
-            loading={creating}
-            onClick={handleLoadDemo}
-          >
-            载入演示模板
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={load} />
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate("/multi-station-canvas/new")}>
-            新建多工站流程
-          </Button>
-        </Space>
+      <div style={{ marginBottom: 16 }}>
+        <Text type="secondary">
+          多工站调度：用父图编排设备工站、AGV 转运与等待/人工确认，设备工站可下钻进入子图，编排该工站内部的单设备流程。
+        </Text>
       </div>
-      <Card bordered={false}>
+      <Card
+        title="多工站流程"
+        extra={
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => navigate("/multi-station-canvas/new")}
+            >
+              新建多工站流程
+            </Button>
+            <Button icon={<RocketOutlined />} loading={creating} onClick={handleLoadDemo}>
+              载入演示模板
+            </Button>
+            <Form
+              form={filterForm}
+              layout="inline"
+              initialValues={EMPTY_FILTERS}
+              onFinish={(values) => setFilters({ keyword: values.keyword || "", group: values.group || ALL_GROUPS })}
+            >
+              <Form.Item name="keyword" style={{ marginBottom: 0 }}>
+                <Input allowClear placeholder="搜索流程 ID 或名称" style={{ width: 200 }} />
+              </Form.Item>
+              <Form.Item name="group" style={{ marginBottom: 0 }}>
+                <Select options={groupOptions} style={{ width: 150 }} />
+              </Form.Item>
+              <Form.Item style={{ marginBottom: 0 }}>
+                <Space>
+                  <Button htmlType="submit" type="primary">
+                    查询
+                  </Button>
+                  <Button
+                    icon={<ReloadOutlined />}
+                    onClick={() => {
+                      filterForm.resetFields();
+                      filterForm.setFieldsValue(EMPTY_FILTERS);
+                      setFilters(EMPTY_FILTERS);
+                      load();
+                    }}
+                  >
+                    重置
+                  </Button>
+                </Space>
+              </Form.Item>
+            </Form>
+          </div>
+        }
+      >
         <Table
           rowKey={(record) => `${record.template_id}@${record.template_version}`}
           columns={columns}
-          dataSource={items}
+          dataSource={visibleItems}
           loading={loading}
-          pagination={false}
+          pagination={{ pageSize: 8, showSizeChanger: false }}
+          scroll={{ x: 1142 }}
           locale={{
             emptyText: (
               <Empty

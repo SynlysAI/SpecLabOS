@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Alert, Button, Empty, Modal, Spin, Tag, Typography, message } from "antd";
+import { Alert, Button, Empty, Modal, Spin, Tag, message } from "antd";
 import {
   ApartmentOutlined,
   ArrowLeftOutlined,
@@ -35,6 +35,7 @@ import {
   validateMsGraph,
 } from "../components/multiStation/msCanvasModel";
 import { buildMsNodeMeta } from "../components/multiStation/msRegistry";
+import StationGroupPicker from "../components/multiStation/StationGroupPicker";
 import {
   AGV_TERMINAL_STATUSES,
   cancelAgvTransport,
@@ -176,7 +177,8 @@ export default function MultiStationCanvasPage() {
   const [stationGroups, setStationGroups] = useState([]);
   const [groupId, setGroupId] = useState("");
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
-  const [groupPicked, setGroupPicked] = useState("");
+  // 选工站群弹窗里的临时选中项：undefined 表示还没选，空串表示选了「暂不选择」
+  const [groupPicked, setGroupPicked] = useState(undefined);
   // AGV 节点真实下发后的转运进度，一次只跟踪一个节点
   const [live, setLive] = useState(null);
   const liveTimerRef = useRef(null);
@@ -604,7 +606,8 @@ export default function MultiStationCanvasPage() {
    */
   function handleConfirmGroup() {
     setGroupPickerOpen(false);
-    setGroupId(groupPicked);
+    setGroupId(groupPicked || "");
+    setGroupPicked(undefined);
   }
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -865,7 +868,7 @@ export default function MultiStationCanvasPage() {
         <Button
           icon={<ClusterOutlined />}
           onClick={() => {
-            setGroupPicked(groupId);
+            setGroupPicked(groupId || undefined);
             setGroupPickerOpen(true);
           }}
         >
@@ -1206,49 +1209,17 @@ export default function MultiStationCanvasPage() {
           )}
         </div>
       </Modal>
-      <Modal
-        title="选择工站群"
+      <StationGroupPicker
         open={groupPickerOpen}
-        okText={groupPicked ? "使用这个工站群" : "暂不选择"}
+        groups={stationGroups}
+        value={groupPicked}
+        onChange={setGroupPicked}
         onCancel={() => {
           setGroupPickerOpen(false);
-          setGroupPicked(groupId);
+          setGroupPicked(groupId || undefined);
         }}
         onOk={handleConfirmGroup}
-        width={640}
-        destroyOnClose
-      >
-        <Typography.Paragraph type="secondary">
-          工站群决定这个流程能用哪些设备工站、AGV 转运调用哪套调度系统和小车。工站群在后端的 config/station_groups.yaml 里配置。
-        </Typography.Paragraph>
-        <div className="ms-import">
-          {stationGroups.map((item) => (
-            <label key={item.group_id} className="ms-import__item">
-              <input
-                type="radio"
-                name="ms-group"
-                checked={groupPicked === item.group_id}
-                onChange={() => setGroupPicked(item.group_id)}
-              />
-              <span className="ms-import__name">{item.name}</span>
-              <span className="ms-import__meta">
-                {item.stations?.length || 0} 个工站 · {item.agvs?.length || 0} 台小车
-                {item.description ? ` · ${item.description}` : ""}
-              </span>
-            </label>
-          ))}
-          <label className="ms-import__item">
-            <input
-              type="radio"
-              name="ms-group"
-              checked={groupPicked === ""}
-              onChange={() => setGroupPicked("")}
-            />
-            <span className="ms-import__name">暂不选择</span>
-            <span className="ms-import__meta">只用平台里的全部设备做演示编排，AGV 转运只演练、不真实下发</span>
-          </label>
-        </div>
-      </Modal>
+      />
       <SaveTemplateDialog
         open={saveOpen}
         isNew={isCreating}
