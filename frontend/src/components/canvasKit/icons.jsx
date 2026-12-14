@@ -1,18 +1,24 @@
 import React from "react";
 import {
   AimOutlined,
+  CarOutlined,
   CheckCircleOutlined,
+  ClusterOutlined,
   ControlOutlined,
   EditOutlined,
   EnterOutlined,
   ExperimentOutlined,
+  HomeOutlined,
   HourglassOutlined,
   KeyOutlined,
+  PartitionOutlined,
   PlayCircleOutlined,
   ScanOutlined,
   SearchOutlined,
   SelectOutlined,
+  SwapOutlined,
   ThunderboltOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 
 const ICONS = {
@@ -29,6 +35,12 @@ const ICONS = {
   task: ExperimentOutlined,
   control: ControlOutlined,
   query: SearchOutlined,
+  station: ClusterOutlined,
+  agv: CarOutlined,
+  transfer: SwapOutlined,
+  dock: HomeOutlined,
+  human: UserOutlined,
+  subgraph: PartitionOutlined,
 };
 
 /**

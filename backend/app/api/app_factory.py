@@ -12,6 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response as StarletteResponse
 
 from app.api.routes import (
+    agv,
     auth,
     data_assets,
     devices,
@@ -29,9 +30,11 @@ from app.api.routes import admin as admin_routes
 from app.core.config import Settings, get_settings
 from app.core.mongo import reset_mongo_client
 from app.runtime import (
+    get_agv_transport_sweeper,
     get_embedded_gateway,
     get_smartaccess_node_sweeper,
     get_smartaccess_run_sweeper,
+    get_station_group_registry,
     get_workflow_dispatcher,
     get_workflow_repository,
 )
@@ -78,6 +81,8 @@ def create_app(
     application.include_router(logs.router)
     application.include_router(tools.router)
     application.include_router(admin_routes.router)
+    application.include_router(agv.router)
+    application.include_router(agv.callback_router)
 
     @application.exception_handler(ServerSelectionTimeoutError)
     async def _mongo_timeout_handler(_request: Request, exc: ServerSelectionTimeoutError) -> JSONResponse:
@@ -137,6 +142,17 @@ def create_app(
     def _stop_embedded_gateway() -> None:
         """优雅关闭内置设备网关：先停在跑任务，再关账本。"""
         get_embedded_gateway().shutdown()
+
+    @application.on_event("startup")
+    def _start_agv_transport_sweeper() -> None:
+        """配置了工站群时启动 AGV 转运超时扫描线程。"""
+        if get_station_group_registry().ensure_loaded():
+            get_agv_transport_sweeper().start()
+
+    @application.on_event("shutdown")
+    def _stop_agv_transport_sweeper() -> None:
+        """停止 AGV 转运超时扫描线程。"""
+        get_agv_transport_sweeper().stop()
 
     # 生产模式：托管前端静态文件
     if _FRONTEND_DIST.is_dir():

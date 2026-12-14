@@ -22,9 +22,19 @@ const BASE_MENU_ITEMS = [
     label: "设备监控"
   },
   {
-    key: "/workflows/templates",
+    key: "/workflows",
     icon: <ClusterOutlined />,
-    label: "工作流中心"
+    label: "工作流中心",
+    children: [
+      {
+        key: "/workflows/templates",
+        label: "单设备工作流"
+      },
+      {
+        key: "/multi-station",
+        label: "多工站调度"
+      }
+    ]
   },
   {
     key: "/tasks",

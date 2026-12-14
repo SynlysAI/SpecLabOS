@@ -46,15 +46,17 @@ export default function CanvasNode({ id, type, data, selected }) {
   const expanded = actions.expandedNodeIds
     ? actions.expandedNodeIds.has(id)
     : Boolean(selected);
+  const runState = actions.nodeRunStates?.[id] || "";
   const nodeIssues = (actions.issues || []).filter((issue) => issue.node_id === id);
   const { title, detail } = meta.summarize
-    ? meta.summarize(data, type)
+    ? meta.summarize(data, type, id, actions)
     : { title: meta.label, detail: "" };
   const className = [
     "sa-canvas-node",
     expanded || selected ? "is-selected" : "",
     expanded && meta.FormComponent ? "is-expanded" : "",
     nodeIssues.length ? "has-error" : "",
+    runState ? `is-run-${runState}` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -101,6 +103,20 @@ export default function CanvasNode({ id, type, data, selected }) {
           </button>
         )}
       </div>
+      {meta.CardBadge ? (
+        <div
+          className="nodrag sa-canvas-node__badge"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <meta.CardBadge
+            id={id}
+            type={type}
+            data={data}
+            disabled={readOnly}
+            runState={runState}
+          />
+        </div>
+      ) : null}
       {nodeIssues.map((issue, index) => (
         <div key={`${issue.node_id}-${issue.field}-${index}`} className="sa-canvas-node__issue">
           {issue.message}
@@ -112,6 +128,7 @@ export default function CanvasNode({ id, type, data, selected }) {
           onClick={(event) => event.stopPropagation()}
         >
           <meta.FormComponent
+            id={id}
             type={type}
             data={data}
             disabled={readOnly}

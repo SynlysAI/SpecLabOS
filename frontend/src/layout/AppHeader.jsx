@@ -21,6 +21,11 @@ const HEADER_META = [
     subtitle: "统一管理 API 接入与 SmartAccess 接入的工作流模板。"
   },
   {
+    match: (pathname) => pathname.startsWith("/multi-station"),
+    title: "多工站调度",
+    subtitle: "用父图编排设备工站、AGV 转运与等待/人工确认，设备工站可下钻编辑子流程。"
+  },
+  {
     match: (pathname) => pathname.startsWith("/tasks"),
     title: "任务中心",
     subtitle: "统一查看任务运行与外部实验任务。"

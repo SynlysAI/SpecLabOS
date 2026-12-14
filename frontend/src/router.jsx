@@ -18,6 +18,8 @@ const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const DevicePermissionsPage = lazy(() => import("./pages/admin/DevicePermissionsPage"));
 const SmartAccessCanvasPage = lazy(() => import("./pages/SmartAccessCanvasPage"));
 const DeviceCanvasPage = lazy(() => import("./pages/DeviceCanvasPage"));
+const MultiStationTemplatesPage = lazy(() => import("./pages/MultiStationTemplatesPage"));
+const MultiStationCanvasPage = lazy(() => import("./pages/MultiStationCanvasPage"));
 
 /**
  * 页面懒加载包装组件。
@@ -175,6 +177,8 @@ export const router = createBrowserRouter([
       { path: "workflows/templates", element: withSuspense(<WorkflowTemplatesPage />) },
       // 旧路由表有 workflows/:tabKey 兜底，任何 /workflows/… 都落在工作流中心；这里保持同样行为
       { path: "workflows/*", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "multi-station", element: withSuspense(<MultiStationTemplatesPage />) },
+      { path: "multi-station/*", element: <Navigate to="/multi-station" replace /> },
       { path: "tasks", element: <Navigate to="/tasks/runs" replace /> },
       { path: "tasks/device-runs", element: <Navigate to="/tasks/runs" replace /> },
       { path: "tasks/orchestration-runs", element: <Navigate to="/tasks/runs" replace /> },
@@ -231,6 +235,12 @@ export const router = createBrowserRouter([
     path: "/device-canvas/:templateId/:version?/:mode?",
     element: (
       <RequireAuth>{withSuspense(<DeviceCanvasPage />)}</RequireAuth>
+    ),
+  },
+  {
+    path: "/multi-station-canvas/:templateId/:version?/:mode?",
+    element: (
+      <RequireAuth>{withSuspense(<MultiStationCanvasPage />)}</RequireAuth>
     ),
   },
 ]);

@@ -61,6 +61,9 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
     contextValue,
     issues,
     onChange,
+    onNodeContextMenu,
+    onNodeDoubleClick,
+    onPaneClick,
     mimeType = NODE_MIME,
   },
   ref
@@ -87,23 +90,28 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
    */
   const [expandedIds, setExpandedIds] = useState(() => new Set());
 
+  /** 切换单个节点的展开/收起态。 */
+  const toggleExpand = useCallback((nodeId) => {
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(nodeId)) {
+        next.delete(nodeId);
+      } else {
+        next.add(nodeId);
+      }
+      return next;
+    });
+  }, []);
+
   /** 点击节点卡片：独立切换该节点的展开/收起状态；起止节点不参与展开。 */
   const onNodeClick = useCallback(
     (_event, node) => {
       if (nodeMeta?.[node.type]?.kind === "terminal") {
         return;
       }
-      setExpandedIds((current) => {
-        const next = new Set(current);
-        if (next.has(node.id)) {
-          next.delete(node.id);
-        } else {
-          next.add(node.id);
-        }
-        return next;
-      });
+      toggleExpand(node.id);
     },
-    [nodeMeta]
+    [nodeMeta, toggleExpand]
   );
 
   /**
@@ -257,12 +265,22 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
     [nodes, edges, model]
   );
 
+  /** 链上全部按执行顺序排列的动作节点，供父图节点感知上下游关系。 */
+  const getOrderedNodes = useCallback(
+    () => model.chainOrder(nodes, edges).order,
+    [nodes, edges, model]
+  );
+
   useImperativeHandle(
     ref,
     () => ({
       addNode,
+      updateNodeData,
+      removeNode: removeNodeById,
+      toggleExpand,
       autoLayout: () => setNodes((current) => model.autoLayout(current, edges)),
-      fitView: (options) => fitView(options),
+      // 适配画布时最多放大到原始比例，避免短链路被放得过大
+      fitView: (options) => fitView({ maxZoom: 1, ...(options || {}) }),
       focusNode: (nodeId) => {
         setExpandedIds((current) => {
           if (current.has(nodeId)) {
@@ -275,20 +293,35 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
         fitView({ nodes: [{ id: nodeId }], duration: 400, maxZoom: 1 });
       },
     }),
-    [addNode, edges, fitView, model, setNodes]
+    [addNode, updateNodeData, removeNodeById, toggleExpand, edges, fitView, model, setNodes]
   );
 
   const actions = useMemo(
     () => ({
       updateNodeData,
       removeNode: removeNodeById,
+      toggleExpand,
       issues: issues || [],
       readOnly: Boolean(readOnly),
       expandedNodeIds: expandedIds,
       getPreviousNodes,
+      getOrderedNodes,
+      // 节点登记项默认直接取自 nodeMeta 入参，各画布不必再经 contextValue 重复提供
+      getNodeMeta: (type) => nodeMeta?.[type],
       ...(contextValue || {}),
     }),
-    [updateNodeData, removeNodeById, issues, readOnly, expandedIds, getPreviousNodes, contextValue]
+    [
+      updateNodeData,
+      removeNodeById,
+      toggleExpand,
+      issues,
+      readOnly,
+      expandedIds,
+      getPreviousNodes,
+      getOrderedNodes,
+      nodeMeta,
+      contextValue,
+    ]
   );
 
   return (
@@ -303,6 +336,9 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           onConnect={onConnect}
           onNodeClick={onNodeClick}
+          onNodeContextMenu={onNodeContextMenu}
+          onNodeDoubleClick={onNodeDoubleClick}
+          onPaneClick={onPaneClick}
           connectionRadius={30}
           onBeforeDelete={onBeforeDelete}
           onDrop={onDrop}
@@ -311,7 +347,7 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
             event.dataTransfer.dropEffect = "move";
           }}
           fitView
-          fitViewOptions={{ padding: 0.25 }}
+          fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
           minZoom={0.35}
           maxZoom={1.6}
           nodesDraggable={!readOnly}
