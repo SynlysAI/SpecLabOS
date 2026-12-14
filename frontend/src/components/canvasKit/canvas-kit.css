@@ -447,6 +447,39 @@
   background: #fff5f4;
 }
 
+.sa-canvas-node__badge {
+  padding: 7px 10px;
+  background: #fafbfd;
+  border-top: 1px solid #eef1f6;
+  border-radius: 0 0 8px 8px;
+}
+
+.sa-canvas-node.is-expanded .sa-canvas-node__badge {
+  border-radius: 0;
+}
+
+/* 模拟演练运行态高亮 */
+.sa-canvas-node.is-run-running {
+  border-color: #1f5eff;
+  box-shadow:
+    0 0 0 4px rgba(31, 94, 255, 0.22),
+    0 8px 20px rgba(31, 94, 255, 0.18);
+}
+
+.sa-canvas-node.is-run-waiting {
+  border-color: #d97706;
+  box-shadow:
+    0 0 0 4px rgba(217, 119, 6, 0.22),
+    0 8px 20px rgba(217, 119, 6, 0.16);
+}
+
+.sa-canvas-node.is-run-done {
+  border-color: #059669;
+  box-shadow:
+    0 0 0 3px rgba(5, 150, 105, 0.18),
+    0 4px 12px rgba(5, 150, 105, 0.12);
+}
+
 .sa-canvas-node__form {
   padding: 12px 14px 14px;
   background: #fff;
@@ -581,6 +614,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   padding: 10px 12px;
   background: #f7f8fc;
   border: 1px solid transparent;
@@ -630,7 +664,10 @@
 }
 
 .sa-canvas-picker__name {
+  overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sa-canvas-picker__meta {

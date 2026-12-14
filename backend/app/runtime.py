@@ -6,6 +6,9 @@ from functools import lru_cache
 import pika
 
 from app.adapters.adapter_service import AdapterService
+from app.agv.registry import StationGroupRegistry
+from app.agv.repository import AgvRobotStatusRepository, AgvTransportRepository
+from app.agv.service import AgvTransportService
 from app.core.config import get_settings
 from app.core.mongo import get_database
 from app.device_gateway.runtime import EmbeddedDeviceGateway
@@ -30,6 +33,7 @@ from app.repositories.smartaccess_node_repository import (
 from app.repositories.smartaccess_repository import SmartAccessRepository
 from app.repositories.workflow_repository import WorkflowRepository
 from app.repositories.workflow_template_repository import WorkflowTemplateRepository
+from app.runners.agv_transport_sweeper import AgvTransportSweeper
 from app.runners.device_lock_manager import DeviceLockManager
 from app.runners.smartaccess_node_sweeper import SmartAccessNodeSweeper
 from app.runners.smartaccess_run_sweeper import SmartAccessRunSweeper
@@ -239,6 +243,30 @@ def get_smartaccess_node_sweeper() -> SmartAccessNodeSweeper:
 def get_embedded_gateway() -> EmbeddedDeviceGateway:
     """构建并缓存内置设备网关运行时。"""
     return EmbeddedDeviceGateway()
+
+
+@lru_cache(maxsize=1)
+def get_station_group_registry() -> StationGroupRegistry:
+    """构建并缓存工站群配置表。"""
+    registry = StationGroupRegistry()
+    registry.ensure_loaded()
+    return registry
+
+
+@lru_cache(maxsize=1)
+def get_agv_transport_service() -> AgvTransportService:
+    """构建并缓存 AGV 转运服务。"""
+    return AgvTransportService(
+        repository=AgvTransportRepository(get_database()),
+        robot_status_repository=AgvRobotStatusRepository(get_database()),
+        registry=get_station_group_registry(),
+    )
+
+
+@lru_cache(maxsize=1)
+def get_agv_transport_sweeper() -> AgvTransportSweeper:
+    """构建并缓存 AGV 转运超时扫描器。"""
+    return AgvTransportSweeper(get_agv_transport_service)
 
 
 @lru_cache(maxsize=1)

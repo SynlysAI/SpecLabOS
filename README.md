@@ -96,6 +96,19 @@ API 接入的设备也能用画布编排：选一台设备，把它的能力拖�
 - 保存规则与 SmartAccess 画布相同：每次保存生成新版本，旧版本不覆盖。设备能力目录变了，模板在列表里标「待复核」；下发前会按设备当前的能力目录复核，模板引用的能力已失效时会被拦下。
 - 任务节点默认等到设备任务完成再继续，可设轮询间隔、最长等待与超时后是否停止任务。
 
+### 多工站调度（前端原型）
+
+多个设备工站带 AGV 小车联动时，用「多工站调度」编排：父图按单链顺序串起设备工站、AGV 转运、仓库、等待与人工确认；每个设备工站是一个子图，右键、双击或点卡片上的「进入子图」，就用单设备工作流画板编排该工站内部的流程，也可以直接导入该设备已保存的单设备模板。
+
+- 入口：工作流中心 → 多工站调度。列表页可新建、编辑、查看、删除，并能一键载入演示模板。
+- AGV 转运节点：转运动作、起点与终点（默认取链上相邻的工站或仓库）、AGV 归属、样品与载具编号、超时处理，另留一个「厂商扩展参数」给对接具体 AGV 厂商时填写。
+- 仓库节点：小车不只在设备之间转运，也会去仓库取物料或把物料送去仓库。仓库节点放在 AGV 转运节点前面表示来仓库取物料，放在后面表示送到仓库。仓库的出入库接口后续对接，对接前含仓库的转运只能模拟演练。
+- 模拟演练：按父图顺序高亮正在执行、等待中、已完成的节点，并输出演练日志，人工确认节点会停下来等点「确认继续」。演练不调用任何设备或 AGV 接口。
+- AGV 真实下发：新建流程时先选**工站群**（后端 `config/station_groups.yaml` 里配置，样例见 `config/station_groups.example.yaml`），父图里的设备工站只能从群里选。AGV 节点里点「真实下发这一步」，平台把起终点的工站名称发给调度系统（已对接中科新松），并在节点上跟踪转运进度：已受理 → 已到取料点 → 已取料 → 已到放料点 → 已送达。
+- 工站位置不用平台维护：调度系统按工站名称找到位置，工站群里只需要写清楚有哪些工站、工站在调度系统里登记的名称、小车与调度系统地址。
+- 没有真实小车时可以用模拟调度系统联调：`cd backend && conda run -n SpecLabOS python -m mock_devices.xinsong_scheduler --port 9999 --callback http://127.0.0.1:8010/api/agv/callbacks/lab_a`。
+- 原型阶段流程保存在当前浏览器；设备列表、能力目录与单设备模板读取的是真实接口。设计与数据结构见 [docs/superpowers/specs/2026-12-13-multi-station-orchestration-prototype.md](docs/superpowers/specs/2026-12-13-multi-station-orchestration-prototype.md)，AGV 接入见 [docs/superpowers/specs/2026-12-14-agv-transport-integration.md](docs/superpowers/specs/2026-12-14-agv-transport-integration.md)。
+
 ### 标准接口设备接入
 
 按《实验室设备接入 API 标准》（SLS-PR-01，正文在 [SmartLabStandards](https://github.com/SynlysAI/SmartLabStandards/blob/main/protocols/device-access-api-standard.md) 仓库）实现的设备，只需要加一份配置，不用写设备模块。
