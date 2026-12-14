@@ -56,7 +56,7 @@ import "../components/multiStation/multi-station.css";
 
 const TEMPLATES_ROUTE = "/multi-station";
 const PALETTE_HINT =
-  "点击或拖入画布添加，新节点接到链路末尾；父图按单链顺序执行。右键或双击设备工站进入子图，编排该工站内部的单设备流程。";
+  "点击或拖入画布添加，新节点接到链路末尾；父图按单链顺序执行。右键或双击设备工站进入子图，编排该工站内部的单设备流程。AGV 转运的起点、终点可以是设备工站或仓库。";
 
 /** 父图节点类型到渲染组件的映射。 */
 const MS_NODE_COMPONENTS = Object.fromEntries(MS_NODE_TYPES.map((type) => [type, CanvasNode]));
@@ -353,6 +353,10 @@ export default function MultiStationCanvasPage() {
   );
   const agvCount = useMemo(
     () => (graph?.nodes || []).filter((node) => node.type === "agv").length,
+    [graph]
+  );
+  const warehouseCount = useMemo(
+    () => (graph?.nodes || []).filter((node) => node.type === "warehouse").length,
     [graph]
   );
 
@@ -665,6 +669,10 @@ export default function MultiStationCanvasPage() {
             : `AGV 从「${stationName(endpoints.sourceStationId)}」取料，送往「${stationName(endpoints.targetStationId)}」（${actionLog}）`
         );
         await sleep(2500);
+      } else if (node.type === "warehouse") {
+        // 仓库只作为转运的起点或终点，出入库接口后续对接
+        logLine(`仓库「${data.displayName || node.id}」：小车在此取物料或送物料（出入库接口后续对接）`, "warn");
+        await sleep(800);
       } else if (node.type === "wait") {
         setRunStates((prev) => ({ ...prev, [node.id]: "waiting" }));
         logLine(`等待 ${data.waitSeconds ?? WAIT_SECONDS_DEFAULT} 秒`);
@@ -1059,7 +1067,9 @@ export default function MultiStationCanvasPage() {
       meta={
         inSubgraph
           ? `设备：${stationNode?.data?.deviceName || stationDeviceKey}`
-          : `${group ? `工站群：${group.name}` : "未选工站群（演示编排）"} · ${stationCount} 个工站 · ${agvCount} 次 AGV 转运`
+          : `${group ? `工站群：${group.name}` : "未选工站群（演示编排）"} · ${stationCount} 个工站${
+              warehouseCount ? ` · ${warehouseCount} 个仓库` : ""
+            } · ${agvCount} 次 AGV 转运`
       }
       toolbar={toolbar}
       alert={alert}

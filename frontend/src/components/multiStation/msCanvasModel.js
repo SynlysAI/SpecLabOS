@@ -5,7 +5,9 @@ import {
   MS_COLORS,
   MULTI_STATION_FORMAT,
   WAIT_SECONDS_DEFAULT,
+  WAREHOUSE_DEFAULT_NAME,
   isMsActionType,
+  isTransferPointType,
 } from "./msCanvasNodes";
 
 /**
@@ -30,16 +32,16 @@ function nextNodeId(nodes, prefix = "step") {
 }
 
 /**
- * 判断父图节点是不是设备工站节点。
+ * 判断父图节点能否作为 AGV 转运的起点或终点：设备工站与仓库可以。
  *
  * Args:
  *     node: 画布节点。
  *
  * Returns:
- *     是设备工站节点时为 true。
+ *     可以作为转运端点时为 true。
  */
-export function isStationNode(node) {
-  return node?.type === "station";
+export function isTransferPoint(node) {
+  return isTransferPointType(node?.type);
 }
 
 /**
@@ -101,7 +103,7 @@ export function createMsModel() {
 }
 
 /**
- * 取 AGV 节点实际生效的起终点：显式选择优先，没选时取链上相邻的设备工站。
+ * 取 AGV 节点实际生效的起终点：显式选择优先，没选时取链上相邻的设备工站或仓库。
  *
  * Args:
  *     node: AGV 节点。
@@ -161,19 +163,19 @@ export function validateMsGraph(nodes, edges, catalog, options = {}) {
           message: "调度系统接口暂不支持空车移动（回待命点），请改用其它转运动作",
         });
       } else {
-        // 手动选了起终点时，所选节点必须是设备工站
+        // 手动选了起终点时，所选节点必须是设备工站或仓库
         const byId = new Map(order.map((item) => [item.id, item]));
-        if (data.sourceStationId && byId.get(data.sourceStationId)?.type !== "station") {
-          issues.push({ node_id: node.id, field: "sourceStationId", message: "起点必须是设备工站节点" });
+        if (data.sourceStationId && !isTransferPoint(byId.get(data.sourceStationId))) {
+          issues.push({ node_id: node.id, field: "sourceStationId", message: "起点必须是设备工站或仓库" });
         }
-        if (data.targetStationId && byId.get(data.targetStationId)?.type !== "station") {
-          issues.push({ node_id: node.id, field: "targetStationId", message: "终点必须是设备工站节点" });
+        if (data.targetStationId && !isTransferPoint(byId.get(data.targetStationId))) {
+          issues.push({ node_id: node.id, field: "targetStationId", message: "终点必须是设备工站或仓库" });
         }
         if (!endpoints.sourceStationId || !endpoints.targetStationId) {
           issues.push({
             node_id: node.id,
             field: "sourceStationId",
-            message: "AGV 转运需要起点与终点都是设备工站，请调整位置或手动选择",
+            message: "AGV 转运的起点与终点要各有一个设备工站或仓库，请调整位置或手动选择",
           });
         } else if (endpoints.sourceStationId === endpoints.targetStationId) {
           issues.push({
@@ -195,6 +197,10 @@ export function validateMsGraph(nodes, edges, catalog, options = {}) {
           message: `等待时长需大于 0 且不超过 ${MAX_WAIT_SECONDS} 秒`,
         });
       }
+    } else if (node.type === "warehouse") {
+      if (!String(data.displayName || "").trim()) {
+        issues.push({ node_id: node.id, field: "displayName", message: "请填写仓库名称" });
+      }
     } else if (node.type === "confirm") {
       if (!String(data.title || "").trim()) {
         issues.push({ node_id: node.id, field: "title", message: "请填写确认事项" });
@@ -205,7 +211,7 @@ export function validateMsGraph(nodes, edges, catalog, options = {}) {
 }
 
 /**
- * 计算某个 AGV 节点默认的起点与终点：取链上相邻的最近设备工站。
+ * 计算某个 AGV 节点默认的起点与终点：取链上相邻的最近设备工站或仓库。
  *
  * Args:
  *     node: AGV 节点。
@@ -219,17 +225,14 @@ export function defaultAgvEndpoints(node, order) {
   if (index < 0) {
     return { sourceStationId: "", targetStationId: "" };
   }
-  const before = [...order.slice(0, index)].reverse().find(isStationNode);
-  const after = order.slice(index + 1).find(isStationNode);
+  const before = [...order.slice(0, index)].reverse().find(isTransferPoint);
+  const after = order.slice(index + 1).find(isTransferPoint);
   return {
     sourceStationId: before?.id || "",
     targetStationId: after?.id || "",
   };
 }
 
-/**
- * 构造节点库分组。
- *
 /**
  * 取小车的状态摘要，用于节点库与 AGV 节点表单。
  *
@@ -264,41 +267,58 @@ export function describeAgvStatus(agv) {
  *     nodeById: 节点 ID 到节点的映射。
  *
  * Returns:
- *     { agv, error }：agv 是小车，找不到时为 null，error 是原因。
+ *     { agv, error, source, target }：agv 是小车，找不到时为 null，error 是原因；
+ *     source、target 是起终点对应的节点（设备工站或仓库），找不到时为 null。
  */
 export function resolveAgvForNode(group, data, endpoints, nodeById) {
+  const pointOf = (nodeId) => {
+    const node = nodeById?.get(nodeId);
+    return isTransferPoint(node) ? node : null;
+  };
+  const source = pointOf(endpoints?.sourceStationId);
+  const target = pointOf(endpoints?.targetStationId);
   if (!group) {
-    return { agv: null, error: "未选择工站群，演练时不会调用调度系统" };
+    return { agv: null, error: "未选择工站群，演练时不会调用调度系统", source, target };
   }
   const owner = data?.owner || "source_station";
-  const stationOf = (nodeId) => {
-    const node = nodeById?.get(nodeId);
-    return node?.type === "station" ? node : null;
-  };
-  const source = stationOf(endpoints?.sourceStationId);
-  const target = stationOf(endpoints?.targetStationId);
   let serial = "";
   if (owner === "shared") {
     serial = group.default_agv_serial;
     if (!serial) {
-      return { agv: null, error: "工站群没有配置公共小车" };
+      return { agv: null, error: "工站群没有配置公共小车", source, target };
     }
   } else {
-    const station = owner === "source_station" ? source : target;
-    if (!station) {
-      return { agv: null, error: owner === "source_station" ? "找不到起点工站" : "找不到终点工站" };
+    const side = owner === "source_station" ? "起点" : "终点";
+    const point = owner === "source_station" ? source : target;
+    if (!point) {
+      return { agv: null, error: `找不到${side}`, source, target };
     }
-    const configured = (group.stations || []).find((item) => item.device_key === station.data?.deviceKey);
+    if (point.type === "warehouse") {
+      return {
+        agv: null,
+        error: "仓库不自带小车，请把 AGV 归属改为「公共 AGV」或另一侧工站自带",
+        source,
+        target,
+      };
+    }
+    const configured = (group.stations || []).find((item) => item.device_key === point.data?.deviceKey);
     serial = configured?.agv_serial || "";
     if (!serial) {
-      return { agv: null, error: `工站「${station.data?.displayName || station.id}」没有配置自带小车` };
+      return {
+        agv: null,
+        error: configured
+          ? `工站「${point.data?.displayName || point.id}」没有配置自带小车`
+          : `工站「${point.data?.displayName || point.id}」不在所选工站群里`,
+        source,
+        target,
+      };
     }
   }
   const agv = (group.agvs || []).find((item) => String(item.serial) === String(serial));
   if (!agv) {
-    return { agv: null, error: `工站群里没有编号为 ${serial} 的小车` };
+    return { agv: null, error: `工站群里没有编号为 ${serial} 的小车`, source, target };
   }
-  return { agv, error: "" };
+  return { agv, error: "", source, target };
 }
 
 /**
@@ -346,7 +366,7 @@ export function buildMsPaletteGroups(devices, group = null) {
           key: "agv",
           type: "agv",
           label: "AGV 转运",
-          description: agvSummary || (group ? "工站群还没有配置小车" : "在工站之间转运样品或载具"),
+          description: agvSummary || (group ? "工站群还没有配置小车" : "在工站与仓库之间转运样品或物料"),
           icon: "agv",
           data: {
             displayName: "AGV 转运",
@@ -355,6 +375,14 @@ export function buildMsPaletteGroups(devices, group = null) {
             timeoutSeconds: group?.default_timeout_seconds || 1800,
             onTimeout: "fail",
           },
+        },
+        {
+          key: "warehouse",
+          type: "warehouse",
+          label: WAREHOUSE_DEFAULT_NAME,
+          description: "原料仓、成品仓或暂存区，AGV 在这里取放物料",
+          icon: "warehouse",
+          data: { displayName: WAREHOUSE_DEFAULT_NAME, description: "" },
         },
       ],
     },

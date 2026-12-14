@@ -2,7 +2,7 @@ import { AGV_ACTIONS, MS_NODE_TYPES, WAIT_SECONDS_DEFAULT, agvOwnerLabel } from 
 import MsNodeForm from "./MsNodeForm";
 import StationNodeBadge from "./StationNodeBadge";
 
-const DEFAULTS = { station: "设备工站", agv: "AGV 转运", wait: "等待", confirm: "人工确认" };
+const DEFAULTS = { station: "设备工站", agv: "AGV 转运", warehouse: "仓库", wait: "等待", confirm: "人工确认" };
 
 /**
  * 构造父图节点的标题与摘要。
@@ -31,6 +31,11 @@ function summarize(node) {
         detail: `${data.sourceStationId || "上一步"} → ${data.targetStationId || "下一步"} · ${action}`,
       };
     }
+    case "warehouse":
+      return {
+        title: data.displayName || DEFAULTS.warehouse,
+        detail: data.description || "AGV 在这里取物料或送物料",
+      };
     case "wait":
       return { title: DEFAULTS.wait, detail: `${data.waitSeconds ?? WAIT_SECONDS_DEFAULT} 秒` };
     case "confirm":
@@ -54,6 +59,7 @@ export function buildMsNodeMeta() {
   const kinds = {
     station: { color: "#0d4f8c", icon: "station", width: 420, badge: StationNodeBadge },
     agv: { color: "#c2410c", icon: "agv", width: 400 },
+    warehouse: { color: "#a16207", icon: "warehouse", width: 400 },
     wait: { color: "#0f766e", icon: "wait", width: 300 },
     confirm: { color: "#6d28d9", icon: "human", width: 400 },
   };

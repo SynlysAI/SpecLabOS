@@ -2,7 +2,7 @@
 export const MULTI_STATION_FORMAT = "multi-station-canvas/v1";
 
 /** 父图里的动作节点类型。 */
-export const MS_ACTION_TYPES = ["station", "agv", "wait", "confirm"];
+export const MS_ACTION_TYPES = ["station", "agv", "warehouse", "wait", "confirm"];
 
 /** 全部节点类型，含起止。 */
 export const MS_NODE_TYPES = ["start", "end", ...MS_ACTION_TYPES];
@@ -11,11 +11,15 @@ export const MS_NODE_TYPES = ["start", "end", ...MS_ACTION_TYPES];
 export const MS_COLORS = {
   station: "#0d4f8c",
   agv: "#c2410c",
+  warehouse: "#a16207",
   wait: "#0f766e",
   confirm: "#6d28d9",
   start: "#0f766e",
   end: "#0f766e",
 };
+
+/** 仓库节点的默认名称。 */
+export const WAREHOUSE_DEFAULT_NAME = "仓库";
 
 /** 等待节点的默认等待时长（秒）。 */
 export const WAIT_SECONDS_DEFAULT = 30;
@@ -63,6 +67,19 @@ export const AGV_ACTION_LOGS = {
  */
 export function isMsActionType(type) {
   return MS_ACTION_TYPES.includes(type);
+}
+
+/**
+ * 判断节点类型能否作为 AGV 转运的起点或终点：设备工站与仓库可以。
+ *
+ * Args:
+ *     type: 节点类型。
+ *
+ * Returns:
+ *     可以作为转运端点时为 true。
+ */
+export function isTransferPointType(type) {
+  return type === "station" || type === "warehouse";
 }
 
 /**

@@ -197,6 +197,7 @@ export default function MultiStationTemplatesPage() {
           <Space size={4} wrap>
             <Tag color="blue">{countNodes(record.graph, "station")} 个工站</Tag>
             <Tag color="orange">{countNodes(record.graph, "agv")} 次 AGV 转运</Tag>
+            {countNodes(record.graph, "warehouse") ? <Tag color="gold">{countNodes(record.graph, "warehouse")} 个仓库</Tag> : null}
             {countNodes(record.graph, "confirm") ? <Tag color="purple">含人工确认</Tag> : null}
           </Space>
         ),

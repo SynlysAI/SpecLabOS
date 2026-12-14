@@ -13,6 +13,8 @@ import {
   MAX_WAIT_SECONDS,
   TIMEOUT_POLICIES,
   WAIT_SECONDS_DEFAULT,
+  WAREHOUSE_DEFAULT_NAME,
+  isTransferPointType,
 } from "./msCanvasNodes";
 import { effectiveAgvEndpoints, resolveAgvForNode } from "./msCanvasModel";
 
@@ -68,7 +70,7 @@ function formatClock(value) {
 }
 
 /**
- * 父图节点的配置表单：设备工站、AGV 转运、等待、人工确认。
+ * 父图节点的配置表单：设备工站、AGV 转运、仓库、等待、人工确认。
  *
  * Args:
  *     props.id: 节点 ID。
@@ -86,11 +88,14 @@ export default function MsNodeForm({ id, type, data, disabled = false, onChange 
   const group = actions.msGroup || null;
   const safe = data || {};
   const ordered = actions.getOrderedNodes ? actions.getOrderedNodes() : [];
-  const stationOptions = ordered
-    .filter((node) => node.type === "station")
+  // AGV 转运的起点、终点可以选设备工站或仓库
+  const transferOptions = ordered
+    .filter((node) => isTransferPointType(node.type))
     .map((node) => ({
       value: node.id,
-      label: `${node.data?.displayName || node.id}${node.id === id ? "（本节点）" : ""}`,
+      label: `${node.data?.displayName || node.id}${node.type === "warehouse" ? "（仓库）" : ""}${
+        node.id === id ? "（本节点）" : ""
+      }`,
     }));
 
   /**
@@ -199,6 +204,35 @@ export default function MsNodeForm({ id, type, data, disabled = false, onChange 
     );
   }
 
+  if (type === "warehouse") {
+    return (
+      <div className="sa-canvas-form">
+        <Field label="仓库名称" required>
+          <Input
+            size="small"
+            disabled={disabled}
+            value={safe.displayName ?? WAREHOUSE_DEFAULT_NAME}
+            onChange={(event) => set("displayName", event.target.value)}
+          />
+        </Field>
+        <Field label="说明" stacked>
+          <Input.TextArea
+            size="small"
+            autoSize={{ minRows: 2, maxRows: 5 }}
+            disabled={disabled}
+            value={safe.description ?? ""}
+            placeholder="例如：原料仓、成品仓、暂存区"
+            onChange={(event) => set("description", event.target.value)}
+          />
+        </Field>
+        <div className="dc-hint">
+          放在 AGV 转运节点前面，表示小车来仓库取物料；放在后面，表示小车把物料送到仓库。
+          仓库的出入库接口后续对接，现在只作为转运的起点或终点。
+        </div>
+      </div>
+    );
+  }
+
   if (type === "agv") {
     // 生效的起终点、执行的小车，以及这一步真实下发后的转运进度
     const endpoints = effectiveAgvEndpoints({ id, data: safe }, ordered);
@@ -208,6 +242,9 @@ export default function MsNodeForm({ id, type, data, disabled = false, onChange 
       endpoints,
       new Map(ordered.map((node) => [node.id, node]))
     );
+    // 起点或终点是仓库时暂不能真实下发：仓库的出入库接口还没对接
+    const warehouseInvolved =
+      agvResolution.source?.type === "warehouse" || agvResolution.target?.type === "warehouse";
     const live = actions.msLive && actions.msLive.nodeId === id ? actions.msLive : null;
     const liveTerminal = Boolean(live && AGV_TERMINAL_STATUSES.includes(live.status));
     const liveRunning = Boolean(live && !liveTerminal);
@@ -226,27 +263,27 @@ export default function MsNodeForm({ id, type, data, disabled = false, onChange 
         </Field>
         {safe.agvAction === "return_home" ? null : (
           <>
-            <Field label="起点工站" required>
+            <Field label="起点" required>
               <Select
                 size="small"
                 disabled={disabled}
                 style={FULL_WIDTH}
                 allowClear
                 value={safe.sourceStationId || undefined}
-                placeholder="默认取链上相邻的上一个工站"
-                options={stationOptions}
+                placeholder="默认取链上相邻的上一个工站或仓库"
+                options={transferOptions}
                 onChange={(value) => set("sourceStationId", value)}
               />
             </Field>
-            <Field label="终点工站" required>
+            <Field label="终点" required>
               <Select
                 size="small"
                 disabled={disabled}
                 style={FULL_WIDTH}
                 allowClear
                 value={safe.targetStationId || undefined}
-                placeholder="默认取链上相邻的下一个工站"
-                options={stationOptions}
+                placeholder="默认取链上相邻的下一个工站或仓库"
+                options={transferOptions}
                 onChange={(value) => set("targetStationId", value)}
               />
             </Field>
@@ -333,7 +370,13 @@ export default function MsNodeForm({ id, type, data, disabled = false, onChange 
               type="primary"
               ghost
               icon={<RocketOutlined />}
-              disabled={disabled || !group || Boolean(agvResolution.error) || liveRunning}
+              disabled={
+                disabled ||
+                !group ||
+                warehouseInvolved ||
+                Boolean(agvResolution.error) ||
+                liveRunning
+              }
               onClick={() => actions.startLiveTransport?.(id)}
             >
               真实下发这一步
@@ -352,6 +395,8 @@ export default function MsNodeForm({ id, type, data, disabled = false, onChange 
           </div>
           {!group ? (
             <div className="dc-hint">选择工站群后才能把这一步真实下发给调度系统；现在只能用「模拟演练」。</div>
+          ) : warehouseInvolved ? (
+            <div className="dc-hint">起点或终点是仓库：仓库的出入库接口还没对接，这一步暂不能真实下发，可先用「模拟演练」。</div>
           ) : null}
           {live ? (
             <div className="ms-live__panel">

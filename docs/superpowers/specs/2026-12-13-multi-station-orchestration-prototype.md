@@ -27,11 +27,13 @@
 | 类型 | 作用 | 关键数据字段 |
 | --- | --- | --- |
 | `station` | 设备工站，进入子图编排内部流程 | `deviceKey`、`deviceKind`（api / smartaccess）、`displayName`、`subflowMode`、`timeoutSeconds`、`onTimeout` |
-| `agv` | 在两个工站之间转运样品或载具 | `agvAction`（deliver / pickup / dropoff / return_home）、`sourceStationId`、`targetStationId`、`owner`（source_station / target_station / shared）、`sampleId`、`carrierId`、`timeoutSeconds`、`onTimeout`、`vendorParams` |
+| `agv` | 在工站与仓库之间转运样品、物料或载具 | `agvAction`（deliver / pickup / dropoff / return_home）、`sourceStationId`、`targetStationId`、`owner`（source_station / target_station / shared）、`sampleId`、`carrierId`、`timeoutSeconds`、`onTimeout`、`vendorParams` |
+| `warehouse` | 仓库：AGV 来这里取物料，或把物料送到这里 | `displayName`、`description` |
 | `wait` | 固定等待 | `waitSeconds` |
 | `confirm` | 人工确认或交接后继续 | `title`、`description`、`timeoutSeconds`、`onTimeout`、`autoContinue` |
 
-- AGV 的起点与终点：默认自动取链上相邻的设备工站（`上一步 → 下一步`），也可手动指定；手动指定的节点必须是设备工站。
+- AGV 的起点与终点：默认自动取链上相邻的设备工站或仓库（`上一步 → 下一步`），也可手动指定；手动指定的节点必须是设备工站或仓库。
+- 仓库节点只作为转运的起点或终点：放在 AGV 转运节点前面表示小车来仓库取物料，放在后面表示小车把物料送到仓库。仓库不自带小车，AGV 归属要选公共 AGV 或另一侧工站自带。仓库的出入库接口后续对接，对接前含仓库的转运不能真实下发，只能模拟演练。
 - `vendorParams` 为 JSON 扩展参数：AGV 厂商接口未定，先预留透传位，对接时按厂商文档填写。
 - 校验（浏览器即时）：链路完整性、工站是否选了设备且设备仍存在、AGV 起终点合法性、等待时长、确认事项；子图问题会汇总到对应工站卡片上。
 
