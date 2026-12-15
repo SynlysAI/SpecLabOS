@@ -75,5 +75,29 @@ backend/app/device_gateway/
   local_client.py   InProcessGatewayClient（进程内标准客户端）
   routes.py         标准接口路由器（用于一致性测试与按需挂载）
   runtime.py        EmbeddedDeviceGateway 生命周期与到期清理线程
-  devices/          设备包（_template + raman、nmr、pi、gpc、ir、lcms、resin、metal_108、cat_108、micro_108）
+  devices/          设备包（_template + demo、raman、nmr、pi、gpc、ir、lcms、resin、metal_108、cat_108、micro_108）
 ```
+
+## 演示设备包 demo
+
+`devices/demo/` 是一台纯模拟的标准设备（设备类型 `DemoAnalyzer`），不连硬件、不需要 `endpoints`，用来调试与演示 SLS-PR-01 的完整任务生命周期。四种任务类型：
+
+| 任务类型 | 说明 |
+| --- | --- |
+| `measure` 测量 | 瞬时任务，下发后立即完成并返回结果 |
+| `long_run` 长时间运行 | 耗时任务，按秒数分 10 步上报进度，等待期间可停止 |
+| `fail` 必然失败 | 演示设备侧业务错误如何上报 |
+| `export_report` 导出报告 | 生成 CSV 与文本结果文件各一份，可下载 |
+
+在 `config/gateway.yaml` 里加一个实例即可使用（样例已含 `demo_01`）：
+
+```yaml
+devices:
+  demo_01:
+    package: demo
+    name: demo_01
+    display_order: -1
+    sim: true
+```
+
+工作流模板页的「载入演示模板」会基于这台设备生成一条走完「下发（仅创建）→ 查询状态 → 启动 → 等待 → 查询状态 → 取结果 → 导出报告 → 取文件」的模板，其中启动、查询、取结果节点用参数引用 `${步骤ID.task_id}` 拿到上一步创建的任务 ID。

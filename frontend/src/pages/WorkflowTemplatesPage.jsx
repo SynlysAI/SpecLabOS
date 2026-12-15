@@ -24,11 +24,21 @@ import {
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  ThunderboltOutlined,
 } from "@ant-design/icons";
 
 import DevicePicker from "../components/canvasKit/DevicePicker";
+import {
+  DEMO_DEVICE_TYPE,
+  DEMO_TEMPLATE_ID,
+  DEMO_TEMPLATE_NAME,
+  DEMO_TEMPLATE_REMARK,
+  DEMO_TEMPLATE_VERSION,
+  buildDemoWorkflow,
+} from "../components/deviceCanvas/demoWorkflow";
 import PageToolbar from "../components/PageToolbar";
 import StatusTag from "../components/StatusTag";
+import { fetchDeviceCatalog, saveDeviceCanvasTemplate } from "../services/deviceCanvasApi";
 import { fetchDevices } from "../services/deviceApi";
 import {
   createSmartAccessRun,
@@ -207,6 +217,7 @@ export default function WorkflowTemplatesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   /**
    * 加载模板列表。
@@ -554,6 +565,44 @@ export default function WorkflowTemplatesPage() {
     navigate(`/smartaccess-canvas/new?device_id=${encodeURIComponent(candidate.device_id)}`);
   }
 
+  /**
+   * 载入演示模板：找到演示设备，按它的能力目录生成一条走完标准任务生命周期的模板并保存。
+   *
+   * 模板标识与版本固定，重复载入时同版本覆盖。
+   */
+  async function handleLoadDemo() {
+    setDemoLoading(true);
+    try {
+      const items = await fetchDevices({ includeSmartAccess: false });
+      const demo = items.find((item) => item.device_type === DEMO_DEVICE_TYPE);
+      if (!demo) {
+        message.warning("未找到演示设备：请在 config/gateway.yaml 里添加 demo 包的实例后重启后端");
+        return;
+      }
+      const catalog = await fetchDeviceCatalog(demo.key);
+      const graph = buildDemoWorkflow(demo.key, catalog);
+      if (!graph) {
+        message.error("演示设备的能力目录不完整，无法生成演示模板");
+        return;
+      }
+      await saveDeviceCanvasTemplate({
+        template_id: DEMO_TEMPLATE_ID,
+        template_version: DEMO_TEMPLATE_VERSION,
+        device_key: demo.key,
+        name: DEMO_TEMPLATE_NAME,
+        remark: DEMO_TEMPLATE_REMARK,
+        overwrite: true,
+        graph,
+      });
+      message.success(`已载入演示模板：${DEMO_TEMPLATE_NAME}@${DEMO_TEMPLATE_VERSION}`);
+      loadTemplates();
+    } catch (error) {
+      message.error(getRequestErrorMessage(error, "载入演示模板失败"));
+    } finally {
+      setDemoLoading(false);
+    }
+  }
+
   const isApiDetail = detail?.access_type === "api";
 
   return (
@@ -570,6 +619,14 @@ export default function WorkflowTemplatesPage() {
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setPickerOpen(true)}>
               新建工作流
+            </Button>
+            <Button
+              icon={<ThunderboltOutlined />}
+              loading={demoLoading}
+              onClick={handleLoadDemo}
+              title="基于演示设备生成一条走完标准任务生命周期的模板"
+            >
+              载入演示模板
             </Button>
             <Form form={filterForm} layout="inline" onFinish={loadTemplates}>
               <Form.Item name="keyword" style={{ marginBottom: 0 }}>

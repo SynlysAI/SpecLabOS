@@ -6,6 +6,15 @@ store:
   # 已结束任务的保留天数
   retention_days: 7
 devices:
+  # 演示设备：纯模拟，不连硬件，用来调试与演示标准任务生命周期；不需要 endpoints
+  demo_01:
+    package: demo
+    name: demo_01
+    location: 演示台
+    display_order: -1
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
   nmr_2278:
     package: nmr
     name: nmr_2278

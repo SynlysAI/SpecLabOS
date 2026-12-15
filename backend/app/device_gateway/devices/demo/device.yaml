@@ -1,0 +1,6 @@
+# 演示设备类型声明：纯模拟，不连硬件，用来调试与演示标准任务生命周期。
+device_type: DemoAnalyzer
+vendor: demo
+model: Demo-1000
+category: 演示设备
+description: 演示设备（纯模拟）：按标准接口走完下发、启动、查询、取结果、取文件与停止的完整生命周期
