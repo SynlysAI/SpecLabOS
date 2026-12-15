@@ -1,0 +1,6 @@
+# Raman 拉曼光谱仪的类型声明。vendor 是平台能力键的前缀（raman.task_create 等）。
+device_type: RamanSpectrometer
+vendor: raman
+model: Raman
+category: 拉曼光谱仪
+description: 拉曼光谱仪

@@ -1,0 +1,122 @@
+# 内置设备网关配置样例。复制为 config/gateway.yaml 后填写，真实配置不入库。
+# 设备包位于 backend/app/device_gateway/devices/，一台设备一个目录，新增设备只加设备包与此处实例配置。
+store:
+  # SQLite 任务账本路径（相对项目根目录解析）；目录不存在时会自动创建
+  path: data/gateway.sqlite3
+  # 已结束任务的保留天数
+  retention_days: 7
+devices:
+  nmr_2278:
+    package: nmr
+    name: nmr_2278
+    location: A-203
+    display_order: 0
+    sim: true
+    timeout_seconds: 60
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:18080
+  pi_2278:
+    package: pi
+    name: pi_2278
+    location: A-301
+    display_order: 1
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:6667
+  gpc_2278:
+    package: gpc
+    name: gpc_2278
+    location: A-105
+    display_order: 2
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:8001
+  ir_2278:
+    package: ir
+    name: ir_2278
+    location: A-110
+    display_order: 3
+    enabled: false
+    sim: true
+  raman_2278:
+    package: raman
+    name: raman_2278
+    location: A-118
+    display_order: 4
+    sim: false
+    timeout_seconds: 60
+    status_timeout_seconds: 2
+    endpoints:
+      capture_base_url: http://127.0.0.1:7001
+      result_base_url: http://127.0.0.1:7002
+  lcms_2278:
+    package: lcms
+    name: lcms_2278
+    location: A-126
+    display_order: 5
+    sim: true
+  resin_2278:
+    package: resin
+    name: resin_2278
+    location: B-201
+    display_order: 6
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:7004
+  resin_2278_2:
+    package: resin
+    name: resin_2278_2
+    location: B-202
+    display_order: 7
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:7004
+  resin_1438:
+    package: resin
+    name: resin_1438
+    location: B-203
+    display_order: 8
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:7004
+  metal_108:
+    package: metal_108
+    name: metal_108
+    location: C-108
+    display_order: 9
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:7005
+  cat_108:
+    package: cat_108
+    name: cat_108
+    location: C-109
+    display_order: 10
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:7005
+  micro_108:
+    package: micro_108
+    name: micro_108
+    location: C-110
+    display_order: 11
+    sim: true
+    timeout_seconds: 30
+    status_timeout_seconds: 2
+    endpoints:
+      base_url: http://127.0.0.1:7005

@@ -1,0 +1,5 @@
+device_type: NMRSpectrometer
+vendor: nmr
+model: NMR
+category: 核磁共振仪
+description: 核磁共振仪

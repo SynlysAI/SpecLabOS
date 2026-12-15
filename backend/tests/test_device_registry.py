@@ -5,45 +5,84 @@ from app.devices.registry import (
     get_capability,
     get_device,
     get_local_executor,
-    list_capabilities,
     list_devices,
-    list_local_executor_keys,
+    register_capability,
+    register_device,
+    register_local_executor,
+    unregister_capability,
+    unregister_device,
 )
+from app.domain.capability import DeviceCapability
+from app.domain.device import DeviceResource
 
 
-def test_builtin_devices_register_resources_and_capabilities():
-    """验证内置设备模块会注册设备资源与能力声明。"""
+def test_builtin_api_devices_have_migrated_to_gateway() -> None:
+    """原内置 API 设备均已迁入设备网关，平台启动时不再写死注册它们。"""
     load_builtin_devices()
 
-    device = get_device("nmr_2278")
-    capability = get_capability("nmr.start_task")
-
-    assert device is not None
-    assert device.device_id == "nmr_2278"
-    assert device.device_type == "NMRSpectrometer"
-    assert capability is not None
-    assert capability.name == "开始任务"
-
-
-def test_builtin_registry_counts_are_complete():
-    """验证内置设备、能力和本地执行器注册数量完整。"""
-    load_builtin_devices()
-
-    assert len(list_devices()) == 12
-    assert len(list_capabilities()) == 42
-    assert len(list_local_executor_keys()) == 50
+    for device_id in (
+        "nmr_2278",
+        "pi_2278",
+        "gpc_2278",
+        "ir_2278",
+        "raman_2278",
+        "lcms_2278",
+        "resin_2278",
+        "resin_2278_2",
+        "resin_1438",
+        "metal_108",
+        "cat_108",
+        "micro_108",
+    ):
+        assert get_device(device_id) is None
 
 
-def test_local_executor_registered_for_lcms_action():
-    """验证 LCMS 能力已注册本地执行器。"""
-    load_builtin_devices()
+def test_dynamic_device_capability_and_executor_registration() -> None:
+    """验证注册表支持动态登记与查询设备、能力声明及本地执行器。"""
+    device_id = "reg-demo-01"
+    cap_key = "reg_demo.ping"
+    register_device(
+        DeviceResource(
+            device_id=device_id,
+            name="注册表样例设备",
+            category="注册表样例分类",
+            device_type="DemoDevice",
+        )
+    )
+    register_capability(
+        DeviceCapability(
+            capability_key=cap_key,
+            device_category="注册表样例分类",
+            name="探测",
+            description="样例动作",
+            step_mode="auto",
+        )
+    )
+    register_local_executor(
+        device_id,
+        cap_key,
+        lambda params, context: {
+            "device": device_id,
+            "action": "ping",
+            "status": "completed",
+            "response": params,
+        },
+    )
+    try:
+        device = get_device(device_id)
+        capability = get_capability(cap_key)
+        executor = get_local_executor(device_id, cap_key)
 
-    executor = get_local_executor("lcms_2278", "lcms.check_status")
-
-    assert executor is not None
-    assert executor({"sample": "s-1"}, {"run_id": "run-1"}) == {
-        "device": "lcms_2278",
-        "action": "check_status",
-        "status": "completed",
-        "response": {"sample": "s-1"},
-    }
+        assert device is not None
+        assert device in list_devices()
+        assert capability is not None and capability.name == "探测"
+        assert executor is not None
+        assert executor({"sample": "s-1"}, {"run_id": "run-1"}) == {
+            "device": device_id,
+            "action": "ping",
+            "status": "completed",
+            "response": {"sample": "s-1"},
+        }
+    finally:
+        unregister_device(device_id)
+        unregister_capability(cap_key)

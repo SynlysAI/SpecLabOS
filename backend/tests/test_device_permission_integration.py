@@ -42,17 +42,30 @@ def _install_isolated_permission_service(monkeypatch) -> None:
 
 @pytest.fixture
 def dev_client(monkeypatch):
-    """提供关闭鉴权、使用隔离内存权限表的 TestClient。"""
+    """提供关闭鉴权、使用隔离内存权限表的 TestClient，并注册一台临时测试设备。"""
     from app.core.config import get_settings
+    from app.devices.registry import register_device, unregister_device
+    from app.domain.device import DeviceResource
     import app.repositories.identity_repository as identity_repo
 
     monkeypatch.setattr(get_settings().auth, "enabled", False)
     monkeypatch.setattr(identity_repo, "_USER_CLIENT", mongomock.MongoClient())
     _install_isolated_permission_service(monkeypatch)
+    register_device(
+        DeviceResource(
+            device_id="ir_2278",
+            name="ir_2278",
+            category="红外光谱仪",
+            device_type="IRSpectrometer",
+        )
+    )
 
     from main import app
 
-    return TestClient(app)
+    try:
+        yield TestClient(app)
+    finally:
+        unregister_device("ir_2278")
 
 
 @pytest.fixture

@@ -1,0 +1,6 @@
+# 设备类型声明。复制本目录到 devices/<设备包名>/ 后按实际设备填写，包名用英文小写。
+device_type: DemoSpectrometer
+vendor: demo
+model: Demo-1000
+category: 示例设备
+description: 设备包模板，演示瞬时任务、耗时任务、失败与结果文件的写法

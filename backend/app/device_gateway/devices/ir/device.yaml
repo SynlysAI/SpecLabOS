@@ -1,0 +1,5 @@
+device_type: IRSpectrometer
+vendor: ir
+model: IR
+category: 红外光谱仪
+description: 红外光谱仪

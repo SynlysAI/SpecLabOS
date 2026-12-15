@@ -32,6 +32,36 @@ def register_device(device_resource: DeviceResource) -> None:
     _DEVICE_REGISTRY[device_resource.device_id] = device_resource
 
 
+def unregister_device(device_id: str) -> None:
+    """注销设备资源，测试清理用。
+
+    Args:
+        device_id: 设备标识。
+    """
+    _DEVICE_REGISTRY.pop(device_id, None)
+
+
+def register_capability(capability: DeviceCapability) -> None:
+    """登记一条能力声明。
+
+    装饰器 @capability 适合写在设备模块里；按配置加载的设备拿到的是现成的能力对象，
+    用这个函数登记。
+
+    Args:
+        capability: 能力声明。
+    """
+    _CAPABILITY_REGISTRY[capability.capability_key] = capability
+
+
+def unregister_capability(capability_key: str) -> None:
+    """注销能力声明，测试清理用。
+
+    Args:
+        capability_key: 能力标识。
+    """
+    _CAPABILITY_REGISTRY.pop(capability_key, None)
+
+
 def capability(device_category: str):
     """函数装饰器：自动注册设备能力声明。
 
@@ -138,7 +168,7 @@ def list_capabilities_by_category(device_category: str) -> list[DeviceCapability
         能力声明列表。
     """
     return [
-        cap for cap in _CAPABILITY_REGISTRY.values()
+        cap for cap in list(_CAPABILITY_REGISTRY.values())
         if cap.device_category == device_category
     ]
 

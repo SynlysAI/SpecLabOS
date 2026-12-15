@@ -19,7 +19,8 @@ const STATUS_COLOR_MAP = {
   disabled: "default",
   warning: "warning",
   draft: "blue",
-  published: "success"
+  published: "success",
+  cancelled: "default"
 };
 
 const STATUS_LABEL_MAP = {
@@ -40,7 +41,8 @@ const STATUS_LABEL_MAP = {
   disabled: "未启用",
   warning: "告警",
   draft: "草稿",
-  published: "已发布"
+  published: "已发布",
+  cancelled: "已取消"
 };
 
 /**

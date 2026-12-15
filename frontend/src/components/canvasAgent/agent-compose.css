@@ -1,0 +1,330 @@
+/* 画布 Agent 编排抽屉：多轮对话生成工作流。 */
+
+.ca-drawer .ant-drawer-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid #dce1e8;
+}
+
+.ca-drawer .ant-drawer-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ca-drawer__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.ca-drawer__title .anticon {
+  color: #1f5eff;
+}
+
+.ca-drawer__scope {
+  max-width: 180px;
+  margin-left: 4px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 400;
+  color: #667085;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-drawer__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ca-drawer__list {
+  flex: 1;
+  padding: 16px 16px 8px;
+  overflow-y: auto;
+  background: #f4f6f8;
+}
+
+/* ---------- 空状态 ---------- */
+
+.ca-empty {
+  padding: 4px 2px;
+}
+
+.ca-empty__hint {
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #667085;
+}
+
+.ca-empty__label {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: #98a2b3;
+}
+
+.ca-empty__example {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1f2937;
+  text-align: left;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #dce1e8;
+  border-radius: 8px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.ca-empty__example:hover {
+  border-color: #1f5eff;
+  box-shadow: 0 1px 4px rgba(31, 94, 255, 0.12);
+}
+
+.ca-empty__tip {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #98a2b3;
+}
+
+/* ---------- 消息 ---------- */
+
+.ca-msg {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ca-msg--user {
+  flex-direction: row-reverse;
+}
+
+.ca-msg__role {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  line-height: 28px;
+  color: #667085;
+  text-align: center;
+  background: #e6ebf3;
+  border-radius: 50%;
+}
+
+.ca-msg--user .ca-msg__role {
+  color: #fff;
+  background: #1f5eff;
+}
+
+.ca-msg--assistant .ca-msg__role {
+  color: #1f5eff;
+  background: #e4ecff;
+}
+
+.ca-msg__content {
+  max-width: calc(100% - 44px);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #1f2937;
+  background: #fff;
+  border: 1px solid #dce1e8;
+  border-radius: 10px;
+}
+
+.ca-msg--user .ca-msg__content {
+  color: #fff;
+  background: #1f5eff;
+  border-color: #1f5eff;
+}
+
+.ca-msg__text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ca-msg.is-error .ca-msg__content {
+  color: #b42318;
+  background: #fff5f4;
+  border-color: #f5c2c0;
+}
+
+/* ---------- 步骤预览 ---------- */
+
+.ca-steps {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-steps__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  background: #f8fafc;
+  border: 1px solid #e6ebf3;
+  border-radius: 6px;
+}
+
+.ca-steps__index {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  line-height: 18px;
+  color: #667085;
+  text-align: center;
+  background: #e6ebf3;
+  border-radius: 50%;
+}
+
+.ca-steps__tag {
+  flex: none;
+  margin: 0;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 4px;
+}
+
+.ca-steps__title {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-steps__detail {
+  overflow: hidden;
+  color: #667085;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 提示与操作 ---------- */
+
+.ca-warn {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #b54708;
+  background: #fffaeb;
+  border: 1px solid #fedf89;
+  border-radius: 6px;
+}
+
+.ca-warn .anticon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ca-warn ul {
+  margin: 0;
+  padding-left: 14px;
+}
+
+.ca-msg__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ca-msg__applied {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #067647;
+}
+
+.ca-msg__actions .ant-btn-link {
+  padding: 0;
+}
+
+/* ---------- 输入区 ---------- */
+
+.ca-drawer__alert {
+  margin: 0 16px 8px;
+}
+
+.ca-drawer__alert.ant-alert {
+  border-radius: 8px;
+}
+
+.ca-drawer__composer {
+  flex: none;
+  padding: 12px 16px 14px;
+  background: #fff;
+  border-top: 1px solid #dce1e8;
+}
+
+.ca-drawer__input {
+  padding: 8px 10px;
+  font-size: 13px;
+  resize: none;
+  border-radius: 8px;
+}
+
+.ca-drawer__composer-actions {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.ca-drawer__enter-tip {
+  font-size: 12px;
+  color: #98a2b3;
+}
+
+/* 正在生成时的三点动画 */
+.ca-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #667085;
+}
+
+.ca-typing i {
+  width: 5px;
+  height: 5px;
+  margin-left: 2px;
+  background: #98a2b3;
+  border-radius: 50%;
+  animation: ca-blink 1.2s infinite ease-in-out;
+}
+
+.ca-typing i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.ca-typing i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes ca-blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+
+  40% {
+    opacity: 1;
+  }
+}

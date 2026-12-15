@@ -1,33 +1,36 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Alert, Button, Space, Spin, message } from "antd";
+import { Alert, Button, Spin, message } from "antd";
 import {
   ApartmentOutlined,
-  ArrowLeftOutlined,
-  CheckCircleFilled,
   CheckCircleOutlined,
   CompressOutlined,
-  ExclamationCircleOutlined,
+  RobotOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
-import CanvasEditor from "../components/smartaccessCanvas/CanvasEditor";
-import DevicePicker from "../components/smartaccessCanvas/DevicePicker";
-import NodePalette from "../components/smartaccessCanvas/NodePalette";
-import SaveTemplateDialog from "../components/smartaccessCanvas/SaveTemplateDialog";
+import AgentComposeDrawer from "../components/canvasAgent/AgentComposeDrawer";
+import CanvasEditor from "../components/canvasKit/CanvasEditor";
+import CanvasNode from "../components/canvasKit/CanvasNode";
+import CanvasShell from "../components/canvasKit/CanvasShell";
+import DevicePicker from "../components/canvasKit/DevicePicker";
+import NodePalette from "../components/canvasKit/NodePalette";
+import SaveTemplateDialog from "../components/canvasKit/SaveTemplateDialog";
+import { NODE_MIME, localValidate, workflowToGraph } from "../components/smartaccessCanvas/canvasModel";
 import {
-  NODE_MIME,
-  localValidate,
-  workflowToGraph,
-} from "../components/smartaccessCanvas/canvasModel";
+  SA_NODE_TYPES,
+  SA_PALETTE_HINT,
+  buildSaModel,
+  buildSaPaletteGroups,
+  saNodeMeta,
+} from "../components/smartaccessCanvas/saCanvasRegistry";
 import { fetchSmartAccessTemplateDetail } from "../services/smartaccessApi";
 import {
   fetchSmartAccessDevice,
   saveSmartAccessCanvasTemplate,
   validateSmartAccessCanvas,
 } from "../services/smartaccessCanvasApi";
-import "../styles/smartaccess-canvas.css";
 
-const TEMPLATES_ROUTE = "/workflows/smartaccess-templates";
+const TEMPLATES_ROUTE = "/workflows/templates";
 
 /**
  * 从接口错误里取一句可读提示。
@@ -56,25 +59,6 @@ function errorText(error, fallback) {
 }
 
 /**
- * 拼出画板路由。
- *
- * Args:
- *     templateId: 模板 ID。
- *     version: 模板版本。
- *     mode: edit 或 view。
- *     sourceDeviceId: 模板所在执行端 ID。
- *
- * Returns:
- *     画板路由地址。
- */
-function canvasRoute(templateId, version, mode, sourceDeviceId) {
-  const base = `/smartaccess-canvas/${encodeURIComponent(
-    templateId
-  )}/${encodeURIComponent(version)}/${mode}`;
-  return `${base}?source_device_id=${encodeURIComponent(sourceDeviceId || "")}`;
-}
-
-/**
  * SmartAccess 工作流画板页：新建、编辑、只读查看与另存云端模板。
  *
  * Returns:
@@ -88,10 +72,11 @@ export default function SmartAccessCanvasPage() {
   const versionParam = params.version || "";
   const mode = params.mode || "view";
   const sourceDeviceId = searchParams.get("source_device_id") || undefined;
+  const presetDeviceId = searchParams.get("device_id") || "";
   const isCopy = searchParams.get("copy") === "1";
   const isCreating = templateIdParam === "new";
 
-  const [loading, setLoading] = useState(!isCreating);
+  const [loading, setLoading] = useState(!isCreating || Boolean(presetDeviceId));
   const [loadError, setLoadError] = useState("");
   const [detail, setDetail] = useState(null);
   const [title, setTitle] = useState("新建工作流");
@@ -101,12 +86,61 @@ export default function SmartAccessCanvasPage() {
   const [serverIssues, setServerIssues] = useState([]);
   const [serverOk, setServerOk] = useState(null);
   const [unsupported, setUnsupported] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(isCreating);
+  const [pickerOpen, setPickerOpen] = useState(isCreating && !presetDeviceId);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Agent 编排抽屉
+  const [agentOpen, setAgentOpen] = useState(false);
   const editorRef = useRef(null);
 
   const editable = !unsupported && (isCreating || isCopy || mode === "edit");
+  const deviceId = device?.device_id || "";
+  const model = useMemo(() => buildSaModel(deviceId), [deviceId]);
+  const nodeTypes = useMemo(
+    () => Object.fromEntries(SA_NODE_TYPES.map((type) => [type, CanvasNode])),
+    []
+  );
+  const paletteGroups = useMemo(() => buildSaPaletteGroups(), []);
+  const contextValue = useMemo(
+    () => ({
+      anchors: device?.anchors || null,
+      viewImages: device?.view_images || {},
+      getNodeMeta: (type) => saNodeMeta[type],
+    }),
+    [device]
+  );
+
+  useEffect(() => {
+    if (!isCreating) {
+      return undefined;
+    }
+    let cancelled = false;
+    if (presetDeviceId) {
+      setLoading(true);
+      fetchSmartAccessDevice(presetDeviceId)
+        .then((deviceData) => {
+          if (cancelled) {
+            return;
+          }
+          setDevice(deviceData);
+          setInitialGraph(null);
+          setLoadError("");
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setPickerOpen(true);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setLoading(false);
+          }
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isCreating, presetDeviceId]);
 
   useEffect(() => {
     if (isCreating) {
@@ -162,6 +196,12 @@ export default function SmartAccessCanvasPage() {
 
   const handleGraphChange = useCallback((next) => setGraph(next), []);
 
+  // Agent 编排的上下文：设备标识与锚点配置，大模型只能从这些锚点里选
+  const agentContext = useMemo(
+    () => ({ device_id: deviceId, device_name: device?.name || "", anchors: device?.anchors || null }),
+    [deviceId, device]
+  );
+
   const localIssues = useMemo(
     () =>
       graph && device ? localValidate(graph.nodes, graph.edges, device.anchors) : [],
@@ -184,22 +224,24 @@ export default function SmartAccessCanvasPage() {
    * 选定设备后加载其锚点配置。
    *
    * Args:
-   *     candidate: 选中的设备。
+   *     candidate: 选中的设备，带 device_id。
    */
-  async function handleDeviceChosen(candidate) {
+  function handleDeviceChosen(candidate) {
     setPickerOpen(false);
     setLoading(true);
-    try {
-      const deviceData = await fetchSmartAccessDevice(candidate.device_id);
-      setDevice(deviceData);
-      setInitialGraph(null);
-      setLoadError("");
-    } catch (error) {
-      message.error(errorText(error, "设备详情加载失败"));
-      setPickerOpen(true);
-    } finally {
-      setLoading(false);
-    }
+    fetchSmartAccessDevice(candidate.device_id)
+      .then((deviceData) => {
+        setDevice(deviceData);
+        setInitialGraph(null);
+        setLoadError("");
+      })
+      .catch((error) => {
+        message.error(errorText(error, "设备详情加载失败"));
+        setPickerOpen(true);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }
 
   /**
@@ -228,9 +270,7 @@ export default function SmartAccessCanvasPage() {
     }
   }
 
-  /**
-   * 点「保存」：先校验，通过后才弹出保存窗口。
-   */
+  /** 点「保存」：先校验，通过后才弹出保存窗口。 */
   async function handleSaveClick() {
     if (localIssues.length > 0) {
       message.warning("请先处理画布上标红的问题");
@@ -260,15 +300,10 @@ export default function SmartAccessCanvasPage() {
       });
       message.success(`已保存 ${saved.template_id}@${saved.template_version}`);
       setSaveOpen(false);
-      navigate(
-        canvasRoute(
-          saved.template_id,
-          saved.template_version,
-          "edit",
-          saved.source_device_id
-        ),
-        { replace: true }
-      );
+      const base = `/smartaccess-canvas/${encodeURIComponent(saved.template_id)}/${encodeURIComponent(saved.template_version)}`;
+      navigate(`${base}/edit?source_device_id=${encodeURIComponent(saved.source_device_id || "")}`, {
+        replace: true,
+      });
     } catch (error) {
       const detailBody = error?.response?.data?.detail;
       if (error?.response?.status === 409 && detailBody?.next_version) {
@@ -284,177 +319,148 @@ export default function SmartAccessCanvasPage() {
     }
   }
 
-  /**
-   * 从只读视图进入另存为云端副本。
-   */
+  /** 从只读视图进入另存为云端副本。 */
   function startCopy() {
-    navigate(
-      `${canvasRoute(
-        detail.template_id,
-        detail.template_version,
-        "edit",
-        detail.source_device_id
-      )}&copy=1`
-    );
+    const base = `/smartaccess-canvas/${encodeURIComponent(detail.template_id)}/${encodeURIComponent(detail.template_version)}`;
+    navigate(`${base}/edit?source_device_id=${encodeURIComponent(detail.source_device_id || "")}&copy=1`);
   }
 
-  /**
-   * 节点库开始拖拽时登记动作类型。
-   *
-   * Args:
-   *     event: 拖拽事件。
-   *     type: 动作类型。
-   */
-  function handlePaletteDragStart(event, type) {
-    event.dataTransfer.setData(NODE_MIME, type);
-    event.dataTransfer.effectAllowed = "move";
-  }
+  const editorKey = `${templateIdParam}:${versionParam}:${deviceId}`;
 
-  const editorKey = `${templateIdParam}:${versionParam}:${device?.device_id || ""}`;
+  const badge = detail ? (
+    <span
+      className="sa-canvas-header__badge"
+      title={`${detail.template_id}@${detail.template_version}`}
+    >
+      {detail.template_id}@{detail.template_version}
+    </span>
+  ) : editable ? (
+    <span className="sa-canvas-header__badge is-draft">未保存</span>
+  ) : null;
 
-  return (
-    <div className="sa-canvas-page">
-      <header className="sa-canvas-header">
-        <div className="sa-canvas-header__strip">
-          <Button
-            className="sa-canvas-header__back"
-            type="text"
-            size="small"
-            icon={<ArrowLeftOutlined />}
-            onClick={() => navigate(TEMPLATES_ROUTE)}
-          >
-            返回
-          </Button>
-          <span className="sa-canvas-header__crumb">工作流中心 / SmartAccess 画板</span>
-          <div className="sa-canvas-header__spacer" />
-          {detail ? (
-            <span className="sa-canvas-header__badge" title={`${detail.template_id}@${detail.template_version}`}>
-              {detail.template_id}@{detail.template_version}
-            </span>
-          ) : editable ? (
-            <span className="sa-canvas-header__badge is-draft">未保存</span>
-          ) : null}
-        </div>
-        <div className="sa-canvas-toolbar">
-          <div className="sa-canvas-toolbar__heading">
-            <span className="sa-canvas-toolbar__title" title={title}>
-              {title}
-            </span>
-            {device ? (
-              <span className="sa-canvas-toolbar__meta">
-                设备：{device.name || device.device_id}
-              </span>
-            ) : null}
-          </div>
-          <div className="sa-canvas-header__spacer" />
-          <Space size={8}>
-            {editable && (
-              <Button
-                icon={<ApartmentOutlined />}
-                onClick={() => editorRef.current?.autoLayout()}
-              >
-                自动布局
-              </Button>
-            )}
-            <Button
-              icon={<CompressOutlined />}
-              onClick={() => editorRef.current?.fitView({ padding: 0.25, duration: 300 })}
-            >
-              适配画布
-            </Button>
-            {editable && (
-              <Button icon={<CheckCircleOutlined />} onClick={handleValidate}>
-                校验
-              </Button>
-            )}
-            {!editable && (
-              <Button
-                type="primary"
-                disabled={unsupported}
-                title={unsupported ? "该模板含画布无法表达的内容" : ""}
-                onClick={startCopy}
-              >
-                另存为云端副本
-              </Button>
-            )}
-            {editable && (
-              <Button onClick={() => navigate(TEMPLATES_ROUTE)}>取消</Button>
-            )}
-            {editable && (
-              <Button type="primary" icon={<SaveOutlined />} onClick={handleSaveClick}>
-                保存
-              </Button>
-            )}
-          </Space>
-        </div>
-      </header>
-      {unsupported && (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ borderRadius: 0 }}
-          message="该模板含有画布无法表达的内容，这里只是简化展示，不能另存为云端副本。"
-        />
-      )}
-      <div className="sa-canvas-body">
-        {editable && device ? (
-          <NodePalette
-            onAdd={(type) => editorRef.current?.addNode(type)}
-            onDragStart={handlePaletteDragStart}
-          />
-        ) : null}
-        <main className="sa-canvas-canvas">
-          {loading ? (
-            <div className="sa-canvas-center">
-              <Spin />
-            </div>
-          ) : loadError ? (
-            <Alert type="error" showIcon message={loadError} />
-          ) : device ? (
-            <CanvasEditor
-              key={editorKey}
-              ref={editorRef}
-              deviceId={device.device_id}
-              initialGraph={initialGraph}
-              readOnly={!editable}
-              anchors={device.anchors}
-              viewImages={device.view_images}
-              issues={issues}
-              onChange={handleGraphChange}
-            />
-          ) : null}
-        </main>
-      </div>
-      {editable && device && graph ? (
-        <div
-          className={`sa-canvas-validation${issues.length ? " has-issues" : ""}`}
-          role="status"
-          style={{ cursor: issues.length ? "pointer" : "default" }}
-          onClick={() => {
+  const validationText = structureIssue
+    ? structureIssue.message
+    : issues.length
+      ? `${issues.length} 个配置问题，点此定位到问题节点`
+      : serverOk
+        ? "校验通过"
+        : serverOk === false
+          ? "服务端校验未通过，请重试"
+          : "链路完整，点「校验」按设备锚点检查";
+  const validation =
+    editable && device && graph
+      ? {
+          status: issues.length ? "issues" : serverOk ? "ok" : "pending",
+          text: validationText,
+          onClick: () => {
             const target = issues.find((issue) => issue.node_id);
             if (target) {
               editorRef.current?.focusNode(target.node_id);
             }
-          }}
-        >
-          {issues.length ? (
-            <ExclamationCircleOutlined />
-          ) : serverOk ? (
-            <CheckCircleFilled />
-          ) : null}
-          {structureIssue
-            ? structureIssue.message
-            : issues.length
-              ? `${issues.length} 个配置问题，点此定位到问题节点`
-              : serverOk
-                ? "校验通过"
-                : serverOk === false
-                  ? "服务端校验未通过，请重试"
-                  : "链路完整，点「校验」按设备锚点检查"}
+          },
+        }
+      : null;
+
+  return (
+    <CanvasShell
+      onBack={() => navigate(TEMPLATES_ROUTE)}
+      crumb="工作流中心 / SmartAccess 画板"
+      badge={badge}
+      title={title}
+      meta={device ? `设备：${device.name || device.device_id}` : null}
+      toolbar={
+        <>
+          {editable && device && (
+            <Button icon={<RobotOutlined />} onClick={() => setAgentOpen(true)}>
+              Agent 编排
+            </Button>
+          )}
+          {editable && (
+            <Button
+              icon={<ApartmentOutlined />}
+              onClick={() => editorRef.current?.autoLayout()}
+            >
+              自动布局
+            </Button>
+          )}
+          <Button
+            icon={<CompressOutlined />}
+            onClick={() => editorRef.current?.fitView({ padding: 0.25, duration: 300 })}
+          >
+            适配画布
+          </Button>
+          {editable && (
+            <Button icon={<CheckCircleOutlined />} onClick={handleValidate}>
+              校验
+            </Button>
+          )}
+          {!editable && (
+            <Button
+              type="primary"
+              disabled={unsupported}
+              title={unsupported ? "该模板含画布无法表达的内容" : ""}
+              onClick={startCopy}
+            >
+              另存为云端副本
+            </Button>
+          )}
+          {editable && <Button onClick={() => navigate(TEMPLATES_ROUTE)}>取消</Button>}
+          {editable && (
+            <Button type="primary" icon={<SaveOutlined />} onClick={handleSaveClick}>
+              保存
+            </Button>
+          )}
+        </>
+      }
+      alert={
+        unsupported ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ borderRadius: 0 }}
+            message="该模板含有画布无法表达的内容，这里只是简化展示，不能另存为云端副本。"
+          />
+        ) : null
+      }
+      palette={
+        editable && device ? (
+          <NodePalette
+            groups={paletteGroups}
+            hint={SA_PALETTE_HINT}
+            onAdd={(item) => editorRef.current?.addNode(item.type)}
+            onDragStart={(event, item) => {
+              event.dataTransfer.setData(NODE_MIME, item.type);
+              event.dataTransfer.effectAllowed = "move";
+            }}
+          />
+        ) : null
+      }
+      validation={validation}
+    >
+      {loading ? (
+        <div className="sa-canvas-center">
+          <Spin />
         </div>
+      ) : loadError ? (
+        <Alert type="error" showIcon message={loadError} />
+      ) : device ? (
+        <CanvasEditor
+          key={editorKey}
+          ref={editorRef}
+          nodeTypes={nodeTypes}
+          nodeMeta={saNodeMeta}
+          model={model}
+          initialGraph={initialGraph}
+          readOnly={!editable}
+          contextValue={contextValue}
+          issues={issues}
+          onChange={handleGraphChange}
+        />
       ) : null}
       <DevicePicker
         open={pickerOpen}
+        kinds={["smartaccess"]}
+        description="先选一台设备，画布里的视图与锚点来自它在站端发布的锚点配置。"
         onCancel={() => {
           setPickerOpen(false);
           if (!device) {
@@ -468,9 +474,23 @@ export default function SmartAccessCanvasPage() {
         isNew={isCreating || isCopy}
         template={detail}
         saving={saving}
+        idExtra="中文、字母、数字、-、_，2 到 64 个字符；站端会把它当作目录名"
+        versionExtra={
+          isCreating || isCopy ? "" : "每次保存生成新版本，云端模板的版本不可覆盖"
+        }
         onCancel={() => setSaveOpen(false)}
         onOk={handleSave}
       />
-    </div>
+      <AgentComposeDrawer
+        open={agentOpen}
+        onClose={() => setAgentOpen(false)}
+        canvasType="smartaccess"
+        context={agentContext}
+        currentGraph={graph}
+        sessionKey={`smartaccess:${deviceId}`}
+        scopeLabel={device ? device.name || deviceId : ""}
+        onApply={(next) => editorRef.current?.loadGraph(next)}
+      />
+    </CanvasShell>
   );
 }

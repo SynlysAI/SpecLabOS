@@ -11,6 +11,8 @@ from uuid import uuid4
 import requests
 from requests import exceptions as request_exceptions
 
+from app.adapters.standard_api_client import StandardApiError
+from app.adapters.standard_api_config import STANDARD_ADAPTER_TYPE, build_standard_client
 from app.core.config import get_settings
 from app.devices.registry import get_local_executor
 from app.domain.device import DeviceResource
@@ -29,25 +31,9 @@ class StatusProbeSpec:
     timeout_seconds: float = DEFAULT_STATUS_TIMEOUT_SECONDS
 
 
-STATUS_PROBE_SPECS: dict[str, StatusProbeSpec] = {
-    "nmr_2278": StatusProbeSpec("nmr.list_templates", source="nmr_check"),
-    "gpc_2278": StatusProbeSpec("gpc.get_device_status_detail"),
-    "pi_2278": StatusProbeSpec("pi.health_check", source="health_api"),
-    "metal_108": StatusProbeSpec("metal_108.health_check", source="health_api"),
-    "cat_108": StatusProbeSpec("cat_108.health_check", source="health_api"),
-    "micro_108": StatusProbeSpec("micro_108.health_check", source="health_api"),
-}
+STATUS_PROBE_SPECS: dict[str, StatusProbeSpec] = {}
 
-TCP_PROBE_DEVICE_IDS = {
-    "nmr_2278",
-    "gpc_2278",
-    "ir_2278",
-    "raman_2278",
-    "lcms_2278",
-    "resin_2278",
-    "resin_2278_2",
-    "resin_1438",
-}
+TCP_PROBE_DEVICE_IDS: set[str] = set()
 
 
 class DeviceStatusService:
@@ -89,6 +75,9 @@ class DeviceStatusService:
             self._mark_disabled(device)
             return device
         if device.adapter_type == "smartaccess":
+            return device
+        if device.adapter_type == STANDARD_ADAPTER_TYPE:
+            self._refresh_standard_device(device)
             return device
         if self._has_config_probe(device.device_id):
             self._refresh_by_config_probe(device)
@@ -329,30 +318,13 @@ class DeviceStatusService:
         Returns:
             该设备需要探测的基础服务地址列表。
         """
-        settings = get_settings()
-        if device_id == "nmr_2278":
-            return [settings.apis.nmr.base_url] if settings.apis.nmr.base_url else []
-        if device_id == "gpc_2278":
-            return [settings.apis.gpc.base_url] if settings.apis.gpc.base_url else []
-        if device_id == "pi_2278":
-            return [settings.apis.pi.base_url] if settings.apis.pi.base_url else []
-        if device_id == "lcms_2278":
-            return [settings.apis.lcms.base_url] if settings.apis.lcms.base_url else []
-        if device_id == "raman_2278":
-            return [
-                url for url in (
-                    settings.apis.raman.capture_base_url,
-                    settings.apis.raman.result_base_url,
-                )
-                if url
-            ]
-        if device_id.startswith("resin_"):
-            base_url = (
-                settings.apis.resin.devices.get(device_id)
-                or settings.apis.resin.base_url
-            )
-            return [base_url] if base_url else []
-        return []
+        item_config = get_settings().devices.items.get(device_id)
+        if item_config is None:
+            return []
+        return DeviceStatusService._resolve_config_status_urls(
+            item_config.endpoints,
+            item_config.status_endpoints,
+        )
 
     @staticmethod
     def _probe_tcp_urls(
@@ -602,3 +574,55 @@ class DeviceStatusService:
         if status is not None:
             return f"状态接口已响应，状态: {status}"
         return "状态接口已响应"
+
+    @staticmethod
+    def _refresh_standard_device(device: DeviceResource) -> None:
+        """按标准接口读取设备状态。
+
+        Args:
+            device: 待刷新设备。
+        """
+        spec = StatusProbeSpec(
+            "standard.device_status",
+            source="standard_api",
+            timeout_seconds=DeviceStatusService._standard_status_timeout(device.device_id),
+        )
+        try:
+            client = build_standard_client(device.device_id)
+            result = client.with_timeout(spec.timeout_seconds).get_device_status()
+        except StandardApiError as exc:
+            if exc.code in (40101, 40301):
+                device.connection_status = "online"
+                device.execution_status = "error"
+                device.data_status = "unknown"
+                device.maintenance_status = "available"
+                device.status_sources = [spec.source, spec.capability_key]
+                device.status_message = f"设备状态接口认证失败：{exc.message}"
+            else:
+                DeviceStatusService._mark_offline(
+                    device,
+                    f"设备状态接口不可达：{exc.message}",
+                    spec,
+                )
+            return
+        DeviceStatusService._mark_connected(device, result, spec)
+        status = str(result.get("status") or "").upper()
+        if status == "MAINTENANCE":
+            device.maintenance_status = "maintenance"
+        if status == "ERROR":
+            device.execution_status = "error"
+
+    @staticmethod
+    def _standard_status_timeout(device_id: str) -> float:
+        """读取标准设备的状态查询超时。
+
+        Args:
+            device_id: 设备标识。
+
+        Returns:
+            超时时间（秒），没配置时取默认的 1 秒。
+        """
+        item_config = get_settings().devices.items.get(device_id)
+        if item_config is not None and item_config.status_timeout_seconds:
+            return float(item_config.status_timeout_seconds)
+        return DEFAULT_STATUS_TIMEOUT_SECONDS

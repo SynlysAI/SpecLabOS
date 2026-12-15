@@ -3,9 +3,8 @@
 import pytest
 
 from app.schemas.smartaccess_canvas import CanvasGraph
+from app.services.canvas_graph import CanvasChainError, chain_order
 from app.services.smartaccess_canvas_service import (
-    CanvasChainError,
-    chain_order,
     graph_to_workflow,
     next_version,
     validate_graph,

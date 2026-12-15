@@ -1,11 +1,11 @@
 import React, { Suspense, lazy } from "react";
-import { createBrowserRouter, Navigate, useLocation } from "react-router-dom";
+import { createBrowserRouter, Navigate, useLocation, useParams } from "react-router-dom";
 
 import { useAuth } from "./auth/AuthContext";
 import AppShell from "./layout/AppShell";
 
 const DeviceMonitorPage = lazy(() => import("./pages/DeviceMonitorPage"));
-const WorkflowCenterPage = lazy(() => import("./pages/WorkflowCenterPage"));
+const WorkflowTemplatesPage = lazy(() => import("./pages/WorkflowTemplatesPage"));
 const TaskCenterPage = lazy(() => import("./pages/TaskCenterPage"));
 const WorkflowRunDetailPage = lazy(() => import("./pages/WorkflowRunDetailPage"));
 const SmartDataHubOverviewPage = lazy(() => import("./pages/SmartDataHubOverviewPage"));
@@ -17,6 +17,9 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const DevicePermissionsPage = lazy(() => import("./pages/admin/DevicePermissionsPage"));
 const SmartAccessCanvasPage = lazy(() => import("./pages/SmartAccessCanvasPage"));
+const DeviceCanvasPage = lazy(() => import("./pages/DeviceCanvasPage"));
+const MultiStationTemplatesPage = lazy(() => import("./pages/MultiStationTemplatesPage"));
+const MultiStationCanvasPage = lazy(() => import("./pages/MultiStationCanvasPage"));
 
 /**
  * 页面懒加载包装组件。
@@ -134,6 +137,17 @@ function RequireAdmin({ children }) {
   return children;
 }
 
+/**
+ * 把旧的 SmartAccess 运行详情地址转到统一的运行详情页。
+ *
+ * Returns:
+ *     重定向到 /runs/:runId。
+ */
+function RedirectRunDetail() {
+  const { runId } = useParams();
+  return <Navigate to={`/runs/${runId}`} replace />;
+}
+
 export const router = createBrowserRouter([
   {
     path: "/login",
@@ -156,31 +170,30 @@ export const router = createBrowserRouter([
     element: <ProtectedShell />,
     children: [
       { index: true, element: withSuspense(<DeviceMonitorPage />) },
-      { path: "workflows", element: <Navigate to="/workflows/local-builder" replace /> },
-      { path: "workflows/new", element: <Navigate to="/workflows/local-builder" replace /> },
-      {
-        path: "workflows/:tabKey",
-        element: withSuspense(<WorkflowCenterPage />)
-      },
-      { path: "tasks", element: <Navigate to="/tasks/orchestration-runs" replace /> },
-      { path: "tasks/device-runs", element: <Navigate to="/tasks/orchestration-runs" replace /> },
+      { path: "workflows", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "workflows/new", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "workflows/local-builder", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "workflows/smartaccess-templates", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "workflows/templates", element: withSuspense(<WorkflowTemplatesPage />) },
+      // 旧路由表有 workflows/:tabKey 兜底，任何 /workflows/… 都落在工作流中心；这里保持同样行为
+      { path: "workflows/*", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "multi-station", element: withSuspense(<MultiStationTemplatesPage />) },
+      { path: "multi-station/*", element: <Navigate to="/multi-station" replace /> },
+      { path: "tasks", element: <Navigate to="/tasks/runs" replace /> },
+      { path: "tasks/device-runs", element: <Navigate to="/tasks/runs" replace /> },
+      { path: "tasks/orchestration-runs", element: <Navigate to="/tasks/runs" replace /> },
+      { path: "tasks/smartaccess-runs", element: <Navigate to="/tasks/runs" replace /> },
       {
         path: "tasks/:tabKey",
         element: withSuspense(<TaskCenterPage />)
       },
       {
-        path: "smartaccess/templates",
-        element: <Navigate to="/workflows/smartaccess-templates" replace />
-      },
-      {
-        path: "smartaccess/runs",
-        element: <Navigate to="/tasks/smartaccess-runs" replace />
-      },
-      {
         path: "smartaccess/runs/:runId",
-        element: withSuspense(<WorkflowRunDetailPage />)
+        element: <RedirectRunDetail />
       },
-      { path: "runs", element: <Navigate to="/tasks/orchestration-runs" replace /> },
+      { path: "smartaccess/templates", element: <Navigate to="/workflows/templates" replace /> },
+      { path: "smartaccess/runs", element: <Navigate to="/tasks/runs" replace /> },
+      { path: "runs", element: <Navigate to="/tasks/runs" replace /> },
       {
         path: "runs/:runId",
         element: withSuspense(<WorkflowRunDetailPage />)
@@ -216,6 +229,18 @@ export const router = createBrowserRouter([
     path: "/smartaccess-canvas/:templateId/:version?/:mode?",
     element: (
       <RequireAuth>{withSuspense(<SmartAccessCanvasPage />)}</RequireAuth>
+    ),
+  },
+  {
+    path: "/device-canvas/:templateId/:version?/:mode?",
+    element: (
+      <RequireAuth>{withSuspense(<DeviceCanvasPage />)}</RequireAuth>
+    ),
+  },
+  {
+    path: "/multi-station-canvas/:templateId/:version?/:mode?",
+    element: (
+      <RequireAuth>{withSuspense(<MultiStationCanvasPage />)}</RequireAuth>
     ),
   },
 ]);
