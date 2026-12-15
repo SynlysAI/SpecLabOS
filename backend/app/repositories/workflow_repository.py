@@ -12,6 +12,8 @@ from app.domain.models import (
 
 # 服务重启时中断运行写的原因，运行级摘要与被中断的步骤结果里都是这一句
 INTERRUPTED_ERROR = "服务重启，运行被中断"
+# 步骤级起止时间精确到秒：运行详情的进度管线按它计算已运行时长，分钟精度会差出近一分钟
+STEP_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
 class WorkflowRepository:
@@ -148,7 +150,7 @@ class WorkflowRepository:
             step_index: 步骤索引。
             current_step_index: 当前执行步骤序号。
         """
-        now_text = datetime.now().strftime("%Y-%m-%d %H:%M")
+        now_text = datetime.now().strftime(STEP_TIME_FORMAT)
         self._runs.update_one(
             {"run_id": run_id},
             {
@@ -193,7 +195,7 @@ class WorkflowRepository:
             step_index: 步骤索引。
             payload: 步骤执行结果。
         """
-        now_text = datetime.now().strftime("%Y-%m-%d %H:%M")
+        now_text = datetime.now().strftime(STEP_TIME_FORMAT)
         self._runs.update_one(
             {"run_id": run_id},
             {
@@ -218,7 +220,7 @@ class WorkflowRepository:
             step_index: 步骤索引。
             payload: 步骤执行结果或错误信息。
         """
-        now_text = datetime.now().strftime("%Y-%m-%d %H:%M")
+        now_text = datetime.now().strftime(STEP_TIME_FORMAT)
         self._runs.update_one(
             {"run_id": run_id},
             {
@@ -280,7 +282,7 @@ class WorkflowRepository:
             self._runs.find({"status": WorkflowRunStatus.RUNNING.value})
         )
         finished_at = datetime.now(timezone.utc)
-        now_text = datetime.now().strftime("%Y-%m-%d %H:%M")
+        now_text = datetime.now().strftime(STEP_TIME_FORMAT)
         for run in interrupted:
             updates: dict = {
                 "status": WorkflowRunStatus.FAILED.value,

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button, Empty, List, Modal, Space, Typography } from "antd";
 
 import StatusTag from "./StatusTag";
@@ -34,13 +34,23 @@ function formatStepResult(value) {
  *
  * Args:
  *     steps: 运行步骤列表。
+ *     activeIndex: 当前选中高亮的步骤下标，变化时自动滚动到可视区域。
  *
  * Returns:
  *     展示步骤执行顺序、状态与时间信息。
  */
-export default function RunStepTimeline({ steps }) {
+export default function RunStepTimeline({ steps, activeIndex = null }) {
   const [selectedStep, setSelectedStep] = useState(null);
   const [modalType, setModalType] = useState("result");
+  const itemRefs = useRef(new Map());
+
+  /** 选中的步骤变化时，把对应行平滑滚动到可视区域。 */
+  useEffect(() => {
+    if (activeIndex === null || activeIndex === undefined) {
+      return;
+    }
+    itemRefs.current.get(activeIndex)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [activeIndex]);
 
   if (!steps?.length) {
     return <Empty description="暂无步骤执行记录" />;
@@ -52,42 +62,61 @@ export default function RunStepTimeline({ steps }) {
         dataSource={steps}
         renderItem={(step, index) => (
           <List.Item>
-            <Space direction="vertical" size={4} style={{ width: "100%" }}>
-              <Space style={{ justifyContent: "space-between", width: "100%" }} wrap>
-                <Space>
-                  <Text strong>{`${index + 1}. ${step.name}`}</Text>
-                  <StatusTag status={step.status} />
+            <div
+              ref={(element) => {
+                if (element) {
+                  itemRefs.current.set(index, element);
+                } else {
+                  itemRefs.current.delete(index);
+                }
+              }}
+              style={{
+                width: "100%",
+                padding: "4px 8px",
+                margin: "0 -8px",
+                borderRadius: 10,
+                transition: "background 0.2s, box-shadow 0.2s",
+                background: activeIndex === index ? "#eef4ff" : "transparent",
+                boxShadow: activeIndex === index ? "inset 0 0 0 1px #c9daff" : "none",
+              }}
+            >
+              <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <Space style={{ justifyContent: "space-between", width: "100%" }} wrap>
+                  <Space>
+                    <Text strong>{`${index + 1}. ${step.name}`}</Text>
+                    <StatusTag status={step.status} />
+                  </Space>
+                  <Space>
+                    <Text type="secondary">
+                      {step.finished_at || step.started_at || "等待执行"}
+                    </Text>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => {
+                        setModalType("params");
+                        setSelectedStep({ ...step, index: index + 1 });
+                      }}
+                    >
+                      查看参数
+                    </Button>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => {
+                        setModalType("result");
+                        setSelectedStep({ ...step, index: index + 1 });
+                      }}
+                    >
+                      查看响应
+                    </Button>
+                  </Space>
                 </Space>
-                <Space>
-                  <Text type="secondary">
-                    {step.finished_at || step.started_at || "等待执行"}
-                  </Text>
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => {
-                      setModalType("params");
-                      setSelectedStep({ ...step, index: index + 1 });
-                    }}
-                  >
-                    查看参数
-                  </Button>
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => {
-                      setModalType("result");
-                      setSelectedStep({ ...step, index: index + 1 });
-                    }}
-                  >
-                    查看响应
-                  </Button>
-                </Space>
+                <Paragraph type="secondary" style={{ marginBottom: 0 }}>
+                  {step.description || "未提供步骤说明"}
+                </Paragraph>
               </Space>
-              <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-                {step.description || "未提供步骤说明"}
-              </Paragraph>
-            </Space>
+            </div>
           </List.Item>
         )}
       />

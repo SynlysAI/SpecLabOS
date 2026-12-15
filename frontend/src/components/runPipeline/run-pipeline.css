@@ -1,0 +1,435 @@
+/* 运行详情流程进度管线：节点状态盘、连线、悬浮摘要卡片 */
+
+.rp-stage {
+  --rp-primary: #1f5eff;
+  --rp-success: #059669;
+  --rp-warning: #d97706;
+  --rp-danger: #b42318;
+  --rp-muted: #667085;
+  --rp-mono: "Consolas", "SF Mono", "Segoe UI", monospace;
+  position: relative;
+  border-radius: 12px;
+  padding: 12px 16px 4px;
+  background:
+    radial-gradient(620px 220px at 50% -60px, rgba(31, 94, 255, 0.06), transparent 70%),
+    linear-gradient(180deg, #fbfdff, #f5f8fc);
+}
+
+/* ---------- 头部：进度与图例 ---------- */
+
+.rp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.rp-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #1f2937;
+  font-size: 13px;
+}
+
+.rp-progress__live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rp-primary);
+  box-shadow: 0 0 8px rgba(31, 94, 255, 0.7);
+  animation: rp-blink 1.6s infinite;
+}
+
+.rp-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--rp-muted);
+}
+
+.rp-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rp-lg {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.rp-lg--done {
+  background: var(--rp-success);
+}
+
+.rp-lg--run {
+  background: var(--rp-primary);
+  box-shadow: 0 0 6px rgba(31, 94, 255, 0.6);
+}
+
+.rp-lg--wait,
+.rp-lg--cancelled {
+  background: transparent;
+  border: 1.5px dashed #c0cad8;
+}
+
+.rp-lg--wait_device {
+  background: var(--rp-warning);
+}
+
+.rp-lg--failed {
+  background: var(--rp-danger);
+}
+
+/* ---------- 管线画布：压到间距下限后转横向滚动 ---------- */
+
+.rp-box {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.rp-box svg {
+  display: block;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+/* 连线 */
+.rp-pipe--done {
+  stroke: var(--rp-success);
+  stroke-width: 2.5;
+}
+
+.rp-pipe--run {
+  stroke: var(--rp-primary);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 7;
+  animation: rp-flow 1s linear infinite;
+  filter: drop-shadow(0 0 3px rgba(31, 94, 255, 0.45));
+}
+
+.rp-pipe--wait {
+  stroke: #c7d0dd;
+  stroke-width: 2;
+  stroke-dasharray: 3 6;
+}
+
+/* 节点 */
+.rp-node {
+  cursor: pointer;
+}
+
+.rp-halo {
+  fill: rgba(31, 94, 255, 0.07);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.rp-node:hover .rp-halo {
+  opacity: 1;
+}
+
+.rp-node:hover .rp-name {
+  fill: var(--rp-primary);
+}
+
+.rp-sel {
+  fill: none;
+  stroke: var(--rp-primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+  animation: rp-spin 10s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.rp-disc {
+  transition: transform 0.2s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.rp-node:hover .rp-disc {
+  transform: scale(1.08);
+}
+
+.rp-disc--done {
+  fill: rgba(5, 150, 105, 0.1);
+  stroke: var(--rp-success);
+  stroke-width: 2;
+}
+
+.rp-tick {
+  stroke: var(--rp-success);
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rp-disc--run {
+  fill: rgba(31, 94, 255, 0.12);
+  stroke: var(--rp-primary);
+  stroke-width: 2;
+}
+
+.rp-ring {
+  fill: none;
+  stroke: var(--rp-primary);
+  stroke-width: 2.5;
+  stroke-dasharray: 26 999;
+  stroke-linecap: round;
+  animation: rp-spin 2.4s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.rp-pulse {
+  fill: none;
+  stroke: rgba(31, 94, 255, 0.5);
+  stroke-width: 1.5;
+  animation: rp-pulse 2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.rp-pulse--warn {
+  stroke: rgba(217, 119, 6, 0.55);
+}
+
+.rp-core {
+  fill: var(--rp-primary);
+}
+
+.rp-disc--wait {
+  fill: #f1f4f8;
+  stroke: #c0cad8;
+  stroke-width: 1.6;
+  stroke-dasharray: 4 5;
+}
+
+.rp-disc--wait-device {
+  fill: rgba(217, 119, 6, 0.12);
+  stroke: var(--rp-warning);
+  stroke-width: 2;
+}
+
+.rp-disc--failed {
+  fill: rgba(178, 23, 23, 0.1);
+  stroke: var(--rp-danger);
+  stroke-width: 2;
+}
+
+.rp-cross {
+  stroke: var(--rp-danger);
+  stroke-width: 3;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.rp-disc--cancelled {
+  fill: #f1f4f8;
+  stroke: #98a2b3;
+  stroke-width: 2;
+}
+
+.rp-dash {
+  stroke: #98a2b3;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* 节点文字 */
+.rp-step-no {
+  text-anchor: middle;
+  fill: #98a2b3;
+  font-size: 10px;
+  letter-spacing: 1px;
+  font-family: var(--rp-mono);
+}
+
+.rp-name {
+  text-anchor: middle;
+  fill: #1f2937;
+  font-size: 13px;
+  font-weight: 600;
+  transition: fill 0.2s;
+}
+
+.rp-state {
+  text-anchor: middle;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.rp-state--done {
+  fill: var(--rp-success);
+}
+
+.rp-state--run {
+  fill: var(--rp-primary);
+}
+
+.rp-state--wait,
+.rp-state--cancelled {
+  fill: #98a2b3;
+}
+
+.rp-state--wait_device {
+  fill: var(--rp-warning);
+}
+
+.rp-state--failed {
+  fill: var(--rp-danger);
+}
+
+.rp-seq {
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: #98a2b3;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: var(--rp-mono);
+}
+
+.rp-run-text {
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: var(--rp-primary);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--rp-mono);
+}
+
+.rp-badge-text {
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* ---------- 悬浮摘要卡片（挂到 body，绕开容器层叠） ---------- */
+
+.rp-tip {
+  position: fixed;
+  z-index: 3000;
+  pointer-events: none;
+  min-width: 220px;
+  max-width: 300px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #2a3549;
+  background: rgba(15, 20, 29, 0.97);
+  color: #d7deea;
+  font-size: 12.5px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+.rp-tip__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  color: #ffffff;
+}
+
+.rp-tip__tag {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+}
+
+.rp-tip__desc {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: #7b879b;
+}
+
+.rp-tip hr {
+  margin: 8px 0;
+  border: none;
+  border-top: 1px solid #2a3549;
+}
+
+.rp-tip__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 2px 0;
+}
+
+.rp-tip__row span {
+  color: #7b879b;
+  white-space: nowrap;
+}
+
+.rp-tip__row em {
+  font-style: normal;
+  color: #e8edf5;
+  text-align: right;
+  font-family: var(--rp-mono);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+.rp-tip__row em.is-warn {
+  color: #ffb302;
+}
+
+.rp-tip__row em.is-danger {
+  color: #ff7875;
+}
+
+.rp-tip__foot {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #5d6b80;
+  text-align: center;
+}
+
+@keyframes rp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rp-pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes rp-flow {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+@keyframes rp-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-ring,
+  .rp-pulse,
+  .rp-pipe--run,
+  .rp-sel,
+  .rp-progress__live {
+    animation: none;
+  }
+}
