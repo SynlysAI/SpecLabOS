@@ -41,6 +41,29 @@ class WorkflowTemplateRepository:
         self._templates.insert_one(dict(record))
         return dict(record)
 
+    def update(self, record: dict) -> dict | None:
+        """原地覆盖同版本的模板记录，保留首次发布人与发布时间。
+
+        Args:
+            record: 模板记录，按模板 ID 加版本定位已存在的记录。
+
+        Returns:
+            覆盖后的模板记录；记录不存在时为 None。
+        """
+        query = {
+            "template_id": record["template_id"],
+            "template_version": record["template_version"],
+        }
+        updates = {
+            key: value
+            for key, value in record.items()
+            if key not in ("published_at", "published_by")
+        }
+        result = self._templates.update_one(query, {"$set": updates})
+        if result.matched_count == 0:
+            return None
+        return self.get(query["template_id"], query["template_version"])
+
     def get(self, template_id: str, template_version: str) -> dict | None:
         """读取指定模板版本。
 

@@ -105,8 +105,14 @@ def _install(fake_database, monkeypatch, catalogs=None) -> WorkflowCanvasService
     return service
 
 
-def _save(client: TestClient, template_id: str = "tpl_demo", version: str = "1.0.0", params=None):
-    """保存一个模板。"""
+def _save(
+    client: TestClient,
+    template_id: str = "tpl_demo",
+    version: str = "1.0.0",
+    params=None,
+    **extra,
+):
+    """保存一个模板，extra 原样并入请求体（如 overwrite）。"""
     return client.post(
         "/api/workflow-canvas/save",
         json={
@@ -115,6 +121,7 @@ def _save(client: TestClient, template_id: str = "tpl_demo", version: str = "1.0
             "device_key": "dev-1",
             "name": "演示流程",
             "graph": _graph(**({"batch_id": 1} if params is None else params)),
+            **extra,
         },
     )
 
@@ -220,6 +227,25 @@ def test_save_conflict_returns_next_version(fake_database, monkeypatch) -> None:
 
     assert conflict.status_code == 409
     assert conflict.json()["detail"]["next_version"] == "1.0.1"
+
+
+def test_save_overwrite_replaces_existing_version(fake_database, monkeypatch) -> None:
+    """带 overwrite 重复保存返回 200，列表里仍只有一条且内容已更新、发布时间不变。"""
+    _install(fake_database, monkeypatch)
+    client = TestClient(app)
+    first = _save(client)
+    assert first.status_code == 200, first.text
+
+    overwritten = _save(client, name="改名流程", overwrite=True)
+
+    assert overwritten.status_code == 200, overwritten.text
+    assert overwritten.json()["name"] == "改名流程"
+    assert overwritten.json()["published_at"] == first.json()["published_at"]
+    listed = client.get("/api/workflow-templates").json()["items"]
+    assert [(item["template_id"], item["template_version"]) for item in listed] == [
+        ("tpl_demo", "1.0.0")
+    ]
+    assert listed[0]["name"] == "改名流程"
 
 
 def test_save_rejects_invalid_identity(fake_database, monkeypatch) -> None:

@@ -33,10 +33,10 @@ export async function validateDeviceCanvas(deviceKey, graph) {
 }
 
 /**
- * 校验并把 API 设备画布保存为新的模板版本。
+ * 校验并把 API 设备画布保存为模板版本；overwrite 为 true 时同版本已存在则覆盖。
  *
  * Args:
- *     payload: { template_id, template_version, device_key, name, remark, graph }。
+ *     payload: { template_id, template_version, device_key, name, remark, overwrite, graph }。
  *
  * Returns:
  *     入库后的模板详情。

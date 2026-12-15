@@ -35,7 +35,7 @@ def save_canvas(
     auth_context: dict = Depends(require_smartaccess_auth),
     permission_service: DevicePermissionService = Depends(_get_permission_service),
 ) -> SmartAccessTemplateDetailResponse:
-    """校验并保存云端创建的模板版本。"""
+    """校验并保存云端创建的模板版本，overwrite 为 True 时同版本已存在则覆盖。"""
     user = auth_context.get("user")
     if auth_context.get("auth_type") == "user":
         permission_service.assert_control(

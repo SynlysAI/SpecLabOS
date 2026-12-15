@@ -46,17 +46,17 @@ export async function validateSmartAccessCanvas(deviceId, graph) {
 }
 
 /**
- * 校验并保存画布为云端模板版本。
+ * 校验并保存画布为云端模板版本；overwrite 为 true 时同版本已存在则覆盖。
  *
  * Args:
- *     payload: template_id、template_version、device_id、name、remark、graph。
+ *     payload: template_id、template_version、device_id、name、remark、overwrite、graph。
  *
  * Returns:
  *     模板详情。
  *
  * Throws:
- *     版本已存在时 axios 异常的 response.data.detail 为 {message, next_version}；
- *     标识不合法为 400；校验不通过为 422，detail 为 issues 数组。
+ *     版本已存在（或该版本由站端发布）时 axios 异常的 response.data.detail 为
+ *     {message, next_version}；标识不合法为 400；校验不通过为 422，detail 为 issues 数组。
  */
 export async function saveSmartAccessCanvasTemplate(payload) {
   const response = await http.post("/api/smartaccess/canvas/save", payload);

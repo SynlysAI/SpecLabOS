@@ -123,6 +123,38 @@ class SmartAccessRepository:
         self._templates.insert_one(dict(record))
         return dict(record)
 
+    def update_web_template(self, record: dict) -> dict | None:
+        """原地覆盖云端创建的模板记录，保留首次发布人与发布时间。
+
+        Args:
+            record: 模板记录，按模板 ID、版本与执行端定位已存在的记录。
+
+        Returns:
+            覆盖后的模板记录；记录不存在时为 None。
+
+        Raises:
+            SmartAccessTemplateVersionExists: 同键记录由站端发布，不能用云端保存覆盖。
+        """
+        query = {
+            "template_id": record["template_id"],
+            "template_version": record["template_version"],
+            "source_device_id": record["source_device_id"],
+        }
+        existing = self._templates.find_one(query)
+        if existing is None:
+            return None
+        if existing.get("source") != "web":
+            raise SmartAccessTemplateVersionExists(
+                f"{record['template_id']}@{record['template_version']} 由站端发布，"
+                "不能用云端保存覆盖"
+            )
+        document = dict(record)
+        for field in ("published_at", "published_by", "created_by"):
+            if existing.get(field):
+                document[field] = existing[field]
+        self._templates.update_one(query, {"$set": document})
+        return dict(document)
+
     def list_templates(
         self,
         keyword: str | None = None,

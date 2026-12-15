@@ -815,6 +815,75 @@ def test_canvas_save_creates_web_template_and_dispatch_uses_it(
     ] == "web"
 
 
+def test_canvas_save_overwrite_replaces_web_template(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """带 overwrite 保存云端模板时原地覆盖：仍只有一条，内容更新且首次发布时间保留。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    save_payload = {
+        "template_id": "wf_画布测试",
+        "template_version": "1.0.0",
+        "device_id": "dev-1",
+        "name": "画布测试",
+        "remark": "首版",
+        "graph": _canvas_graph(),
+    }
+    first = client.post("/api/smartaccess/canvas/save", json=save_payload)
+    assert first.status_code == 200, first.text
+
+    overwritten = client.post(
+        "/api/smartaccess/canvas/save",
+        json={**save_payload, "remark": "改版", "overwrite": True},
+    )
+
+    assert overwritten.status_code == 200, overwritten.text
+    assert overwritten.json()["remark"] == "改版"
+    assert overwritten.json()["published_at"] == first.json()["published_at"]
+    listed = client.get(
+        "/api/smartaccess/templates", params={"source": "web"}
+    ).json()["items"]
+    assert [item["template_id"] for item in listed] == ["wf_画布测试"]
+
+
+def test_canvas_save_overwrite_refuses_station_published_template(
+    fake_database,
+    monkeypatch,
+) -> None:
+    """站端发布的模板不能被云端保存覆盖，带 overwrite 也返回 409。"""
+    _install_canvas_and_template_services(fake_database, monkeypatch)
+    client = TestClient(app)
+    _sync_device(client)
+    published = client.post(
+        "/api/smartaccess/templates/publish",
+        json={
+            "template_id": "wf_站端",
+            "template_version": "1.0.0",
+            "source_device_id": "pc-workstation",
+            "name": "站端流程",
+            "workflow": {"metadata": {"workflow_id": "wf_站端"}, "steps": []},
+        },
+    )
+    assert published.status_code == 200, published.text
+
+    conflict = client.post(
+        "/api/smartaccess/canvas/save",
+        json={
+            "template_id": "wf_站端",
+            "template_version": "1.0.0",
+            "device_id": "dev-1",
+            "name": "云端改版",
+            "overwrite": True,
+            "graph": _canvas_graph(),
+        },
+    )
+
+    assert conflict.status_code == 409
+    assert "站端发布" in conflict.json()["detail"]["message"]
+
+
 def test_canvas_template_marked_stale_after_device_republish(
     fake_database,
     monkeypatch,

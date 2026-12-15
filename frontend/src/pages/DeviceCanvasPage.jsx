@@ -237,10 +237,10 @@ export default function DeviceCanvasPage() {
   }
 
   /**
-   * 保存为新模板或新版本，成功后跳到该版本的编辑地址。
+   * 保存为新模板、新版本，或覆盖当前版本，成功后跳到该版本的编辑地址。
    *
    * Args:
-   *     values: 保存窗口的表单值。
+   *     values: 保存窗口的表单值，overwrite 为 True 时覆盖当前版本。
    */
   async function handleSave(values) {
     setSaving(true);
@@ -251,9 +251,12 @@ export default function DeviceCanvasPage() {
         device_key: deviceKey,
         name: values.name.trim(),
         remark: values.remark?.trim() || "",
+        overwrite: Boolean(values.overwrite),
         graph,
       });
-      message.success(`已保存 ${saved.template_id}@${saved.template_version}`);
+      message.success(
+        `${values.overwrite ? "已覆盖" : "已保存"} ${saved.template_id}@${saved.template_version}`
+      );
       setSaveOpen(false);
       navigate(
         `/device-canvas/${encodeURIComponent(saved.template_id)}/${encodeURIComponent(saved.template_version)}/edit`,
@@ -404,6 +407,7 @@ export default function DeviceCanvasPage() {
         isNew={isCreating}
         template={detail}
         saving={saving}
+        allowOverwrite
         onCancel={() => setSaveOpen(false)}
         onOk={handleSave}
       />
