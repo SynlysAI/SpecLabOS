@@ -26,6 +26,7 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 
 import PageToolbar from "../components/PageToolbar";
+import RunPipeline from "../components/runPipeline/RunPipeline";
 import RunStepTimeline from "../components/RunStepTimeline";
 import StatusTag from "../components/StatusTag";
 import { formatDateTime } from "../utils/datetime";
@@ -38,6 +39,10 @@ import {
 const { Text } = Typography;
 
 const SOURCE_LABELS = { speclabos: "API 接入", smartaccess: "SmartAccess 接入" };
+/** 运行终态：到达后详情不再变化，轮询随之停止。 */
+const TERMINAL_RUN_STATUSES = new Set(["success", "failed", "cancelled"]);
+/** 运行详情轮询间隔（毫秒）。 */
+const POLL_INTERVAL_MS = 5000;
 const TRIGGER_LABELS = {
   manual: "手动发起",
   smartaccess: "SmartAccess",
@@ -282,7 +287,8 @@ function formatEventDetail(event) {
 }
 
 /**
- * 任务运行详情页：两种接入方式共用，都是基础信息、步骤时间线、事件摘要与数据结果四块。
+ * 任务运行详情页：两种接入方式共用，都是流程进度管线、基础信息、步骤时间线、事件摘要与数据结果；
+ * 非终态运行每 5 秒静默刷新，进度节点随之动态推进。
  *
  * Returns:
  *     运行详情页元素。
@@ -295,7 +301,9 @@ export default function WorkflowRunDetailPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [eventsDrawerOpen, setEventsDrawerOpen] = useState(false);
+  const [activeStepIndex, setActiveStepIndex] = useState(null);
   const isSmartAccess = detail?.source === "smartaccess";
+  const isTerminal = TERMINAL_RUN_STATUSES.has(detail?.status);
 
   /** 加载运行详情。 */
   async function loadDetail() {
@@ -312,9 +320,34 @@ export default function WorkflowRunDetailPage() {
     }
   }
 
+  /** 静默刷新运行详情：轮询用，不触发 loading；失败时保留上一次数据等下一轮。 */
+  async function refreshDetail() {
+    try {
+      const data = await fetchWorkflowRunDetail(runId);
+      setDetail(data);
+      setLoadFailed(false);
+    } catch {
+      // 轮询失败不打扰用户，下一轮再试
+    }
+  }
+
   useEffect(() => {
     loadDetail();
   }, [runId]);
+
+  /** 非终态运行定时静默刷新；页面不可见时跳过，到达终态自动停止。 */
+  useEffect(() => {
+    if (!detail || isTerminal) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      refreshDetail();
+    }, POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [runId, isTerminal, Boolean(detail)]);
 
   /**
    * 确认把建议关联的数据文件绑定到当前运行。
@@ -357,6 +390,13 @@ export default function WorkflowRunDetailPage() {
           style={{ marginBottom: 16 }}
         />
       ) : null}
+      <Card title="流程进度" loading={loading} style={{ marginBottom: 16 }}>
+        <RunPipeline
+          steps={detail?.steps || []}
+          activeIndex={activeStepIndex}
+          onSelect={setActiveStepIndex}
+        />
+      </Card>
       <Row gutter={[16, 16]} align="stretch">
         <Col xs={24} xl={10}>
           <Card title="基础信息" loading={loading} style={{ height: "100%" }}>
@@ -430,7 +470,7 @@ export default function WorkflowRunDetailPage() {
               </Space>
             }
           >
-            <RunStepTimeline steps={detail?.steps || []} />
+            <RunStepTimeline steps={detail?.steps || []} activeIndex={activeStepIndex} />
           </Card>
         </Col>
       </Row>

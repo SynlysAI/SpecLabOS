@@ -282,10 +282,10 @@ export default function SmartAccessCanvasPage() {
   }
 
   /**
-   * 保存为新模板或新版本，成功后跳到该版本的编辑地址。
+   * 保存为新模板、新版本，或覆盖当前版本，成功后跳到该版本的编辑地址。
    *
    * Args:
-   *     values: 保存窗口的表单值。
+   *     values: 保存窗口的表单值，overwrite 为 True 时覆盖当前版本。
    */
   async function handleSave(values) {
     setSaving(true);
@@ -296,9 +296,12 @@ export default function SmartAccessCanvasPage() {
         device_id: device.device_id,
         name: values.name.trim(),
         remark: values.remark?.trim() || "",
+        overwrite: Boolean(values.overwrite),
         graph,
       });
-      message.success(`已保存 ${saved.template_id}@${saved.template_version}`);
+      message.success(
+        `${values.overwrite ? "已覆盖" : "已保存"} ${saved.template_id}@${saved.template_version}`
+      );
       setSaveOpen(false);
       const base = `/smartaccess-canvas/${encodeURIComponent(saved.template_id)}/${encodeURIComponent(saved.template_version)}`;
       navigate(`${base}/edit?source_device_id=${encodeURIComponent(saved.source_device_id || "")}`, {
@@ -476,8 +479,9 @@ export default function SmartAccessCanvasPage() {
         saving={saving}
         idExtra="中文、字母、数字、-、_，2 到 64 个字符；站端会把它当作目录名"
         versionExtra={
-          isCreating || isCopy ? "" : "每次保存生成新版本，云端模板的版本不可覆盖"
+          isCreating || isCopy ? "" : "每次保存生成新版本，旧版本不会被覆盖"
         }
+        allowOverwrite
         onCancel={() => setSaveOpen(false)}
         onOk={handleSave}
       />

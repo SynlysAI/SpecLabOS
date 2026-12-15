@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { Form, Input, Modal } from "antd";
+import { Form, Input, Modal, Radio, Typography } from "antd";
 import "./canvas-kit.css";
+
+const { Text } = Typography;
 
 const TEMPLATE_ID_PATTERN = /^[\p{L}\p{N}_\-]{2,64}$/u;
 const TEMPLATE_VERSION_PATTERN = /^(?!\.\.?$)[A-Za-z0-9_.\-]{1,32}$/;
+/** 选择覆盖当前版本时的固定提示：不查运行记录，只说明覆盖对历史运行的影响。 */
+const OVERWRITE_HINT = "历史运行保留步骤快照，但跳回模板会显示新内容";
 
 /**
  * 按名称生成模板 ID：保留中英文、数字、-、_，其余换成 -。
@@ -43,6 +47,9 @@ export function bumpVersion(version) {
 /**
  * 保存弹窗：填写名称、模板 ID、版本与备注。
  *
+ * 编辑已有版本时默认保存为新版本；开启 allowOverwrite 后可切换为「覆盖当前版本」，
+ * 此时版本号固定为当前版本，版本输入框隐藏。
+ *
  * Args:
  *     props.open: 是否显示。
  *     props.isNew: 是否按新模板保存（新建或另存）；为 false 时模板 ID 不可改。
@@ -50,8 +57,9 @@ export function bumpVersion(version) {
  *     props.saving: 保存中。
  *     props.idExtra: 模板 ID 输入框下方的补充说明。
  *     props.versionExtra: 版本输入框下方的补充说明。
+ *     props.allowOverwrite: 编辑已有版本时是否提供「覆盖当前版本」选项，默认关闭。
  *     props.onCancel: 取消回调。
- *     props.onOk: 确认回调，参数为表单值。
+ *     props.onOk: 确认回调，参数为表单值与 overwrite 标记。
  *
  * Returns:
  *     弹窗元素。
@@ -63,17 +71,22 @@ export default function SaveTemplateDialog({
   saving,
   idExtra,
   versionExtra,
+  allowOverwrite = false,
   onCancel,
   onOk,
 }) {
   const [form] = Form.useForm();
   const [idTouched, setIdTouched] = useState(false);
+  const [saveMode, setSaveMode] = useState("new");
+  const canOverwrite = !isNew && allowOverwrite && Boolean(template?.template_version);
+  const overwriting = canOverwrite && saveMode === "overwrite";
 
   useEffect(() => {
     if (!open) {
       return;
     }
     setIdTouched(false);
+    setSaveMode("new");
     if (isNew) {
       form.setFieldsValue({
         name: template?.name ? `${template.name}副本` : "",
@@ -91,6 +104,18 @@ export default function SaveTemplateDialog({
     }
   }, [open, isNew, template, form]);
 
+  /** 切换保存方式：覆盖时版本号回到当前版本，新版本时重新预填递增后的版本。 */
+  function handleSaveModeChange(event) {
+    const mode = event.target.value;
+    setSaveMode(mode);
+    form.setFieldValue(
+      "template_version",
+      mode === "overwrite"
+        ? template?.template_version
+        : bumpVersion(template?.template_version)
+    );
+  }
+
   return (
     <Modal
       title="保存工作流"
@@ -100,7 +125,7 @@ export default function SaveTemplateDialog({
       confirmLoading={saving}
       onOk={async () => {
         const values = await form.validateFields();
-        onOk(values);
+        onOk({ ...values, overwrite: overwriting });
       }}
       destroyOnClose
     >
@@ -131,9 +156,29 @@ export default function SaveTemplateDialog({
         >
           <Input disabled={!isNew} onChange={() => setIdTouched(true)} />
         </Form.Item>
+        {canOverwrite ? (
+          <Form.Item
+            label="保存方式"
+            extra={
+              overwriting ? <Text type="warning">{OVERWRITE_HINT}</Text> : undefined
+            }
+          >
+            <Radio.Group
+              optionType="button"
+              buttonStyle="solid"
+              value={saveMode}
+              onChange={handleSaveModeChange}
+              options={[
+                { value: "new", label: "保存为新版本" },
+                { value: "overwrite", label: `覆盖当前版本 ${template.template_version}` },
+              ]}
+            />
+          </Form.Item>
+        ) : null}
         <Form.Item
           name="template_version"
           label="版本"
+          hidden={overwriting}
           extra={
             versionExtra ||
             (isNew ? "首次保存默认 1.0.0" : "每次保存生成新版本，旧版本不会被覆盖")

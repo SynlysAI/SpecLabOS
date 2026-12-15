@@ -436,6 +436,35 @@ def test_save_rejects_duplicate_version_with_next_version(fake_database) -> None
     assert exc_info.value.detail["next_version"] == "1.0.1"
 
 
+def test_save_overwrite_replaces_existing_version(fake_database) -> None:
+    """overwrite 为 True 时同版本原地覆盖：仍只有一条记录，内容更新，首次发布信息保留。"""
+    service = _service(fake_database)
+    first = service.save(_payload(_legacy_graph()), author="zhangsan")
+
+    overwritten = service.save(
+        _payload(_legacy_graph(), name="改名流程").model_copy(update={"overwrite": True}),
+        author="lisi",
+    )
+
+    assert overwritten["name"] == "改名流程"
+    assert overwritten["published_by"] == "zhangsan"
+    assert overwritten["published_at"] == first["published_at"]
+    assert [item["template_version"] for item in service.list_templates()] == ["1.0.0"]
+
+
+def test_save_overwrite_missing_version_inserts_new_record(fake_database) -> None:
+    """overwrite 为 True 但该版本不存在时按新版本落库。"""
+    service = _service(fake_database)
+
+    saved = service.save(
+        _payload(_legacy_graph()).model_copy(update={"overwrite": True}),
+        author="zhangsan",
+    )
+
+    assert saved["template_version"] == "1.0.0"
+    assert service.get_template("tpl_demo", "1.0.0") is not None
+
+
 @pytest.mark.parametrize(
     "template_id, version",
     [("new", "1.0.0"), ("a b", "1.0.0"), ("ab", "1.0."), ("ab", "..")],

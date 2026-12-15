@@ -39,10 +39,10 @@ def save_canvas(
     user: dict = Depends(get_current_user_required),
     permission_service: DevicePermissionService = Depends(_get_permission_service),
 ) -> WorkflowTemplateDetailResponse:
-    """校验并保存为新的模板版本，需要该设备的控制权限。
+    """校验并保存模板版本，overwrite 为 True 时同版本已存在则覆盖，需要该设备的控制权限。
 
     Args:
-        payload: 模板标识、名称与画布 JSON。
+        payload: 模板标识、名称、画布 JSON 与是否覆盖同版本的标记。
         user: 当前登录用户，保存人取其用户名。
         permission_service: 设备权限服务。
 

@@ -143,7 +143,10 @@ class WorkflowCanvasService:
         return validate_graph(graph, catalog)
 
     def save(self, payload: DeviceCanvasSaveRequest, author: str) -> dict:
-        """校验画布、转换成工作流并保存为新的模板版本。
+        """校验画布、转换成工作流并保存为模板版本。
+
+        overwrite 为 True 时同版本已存在则原地覆盖（版本不存在仍按新版本落库）；
+        为 False 时只插入新版本，同版本已存在返回 409。
 
         Args:
             payload: 保存请求。
@@ -202,12 +205,16 @@ class WorkflowCanvasService:
             "updated_at": now,
         }
         try:
+            if payload.overwrite:
+                updated = self._templates.update(record)
+                if updated is not None:
+                    return self._decorate(updated, catalog)
             return self._decorate(self._templates.insert(record), catalog)
         except WorkflowTemplateVersionExists as exc:
             raise HTTPException(
                 status_code=409,
                 detail={
-                    "message": "该模板版本已存在，工作流模板的版本不可覆盖",
+                    "message": "该模板版本已存在，请另存为新版本或选择覆盖当前版本",
                     "next_version": next_version(payload.template_version),
                 },
             ) from exc

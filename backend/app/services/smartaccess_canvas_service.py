@@ -447,6 +447,9 @@ class SmartAccessCanvasService:
     def save(self, payload: CanvasSaveRequest, author: str) -> dict:
         """校验画布、转换成工作流并保存为云端模板版本。
 
+        overwrite 为 True 时同版本已存在则原地覆盖（版本不存在仍按新版本落库），
+        站端发布的模板不能被云端保存覆盖；为 False 时只插入新版本，同版本已存在返回 409。
+
         Args:
             payload: 保存请求。
             author: 创建人。
@@ -513,13 +516,23 @@ class SmartAccessCanvasService:
             "remark": payload.remark.strip(),
             "anchors_revision": str(device.get("anchors_revision") or ""),
         }
+        if payload.overwrite:
+            try:
+                updated = self._templates.update_web_template(record)
+            except SmartAccessTemplateVersionExists as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"message": str(exc)},
+                ) from exc
+            if updated is not None:
+                return updated
         try:
             return self._templates.insert_template(record)
         except SmartAccessTemplateVersionExists as exc:
             raise HTTPException(
                 status_code=409,
                 detail={
-                    "message": "该模板版本已存在，云端模板的版本不可覆盖",
+                    "message": "该模板版本已存在，请另存为新版本或选择覆盖当前版本",
                     "next_version": next_version(payload.template_version),
                 },
             ) from exc

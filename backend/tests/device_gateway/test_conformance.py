@@ -59,6 +59,17 @@ TARGETS = [
     ),
     pytest.param(
         _target(
+            DEVICES_DIR / "demo",
+            "measure",
+            {"sample": "S-1"},
+            long_task=("long_run", {"seconds": 5}),
+            failing_task=("fail", {}),
+            files_task=("export_report", {}),
+        ),
+        id="demo",
+    ),
+    pytest.param(
+        _target(
             DEVICES_DIR / "raman",
             "capture",
             {"req_id": "R-1", "capture": {"explore_time": 5}},

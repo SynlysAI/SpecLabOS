@@ -83,4 +83,6 @@ class CanvasSaveRequest(BaseModel):
     device_id: str = Field(min_length=1)
     name: str = ""
     remark: str = ""
+    # 为 True 时同版本已存在则原地覆盖；为 False 时同版本已存在返回 409
+    overwrite: bool = False
     graph: CanvasGraph

@@ -198,7 +198,7 @@ export default function AppSidebar({ collapsed, onToggle }) {
         style={{ borderInlineEnd: "none", background: "transparent" }}
       />
       <div className="sidebar-version">
-        {!collapsed && <Text type="secondary">版本 v1.10.0</Text>}
+        {!collapsed && <Text type="secondary">版本 v1.12.0</Text>}
       </div>
     </div>
   );
