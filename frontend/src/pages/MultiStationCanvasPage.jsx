@@ -8,10 +8,12 @@ import {
   ClusterOutlined,
   CompressOutlined,
   PlayCircleOutlined,
+  RobotOutlined,
   SaveOutlined,
   StopOutlined,
   SwapOutlined,
 } from "@ant-design/icons";
+import AgentComposeDrawer from "../components/canvasAgent/AgentComposeDrawer";
 import CanvasEditor from "../components/canvasKit/CanvasEditor";
 import CanvasNode from "../components/canvasKit/CanvasNode";
 import CanvasShell from "../components/canvasKit/CanvasShell";
@@ -189,6 +191,8 @@ export default function MultiStationCanvasPage() {
   const [menu, setMenu] = useState(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Agent 编排抽屉：父图与子图各有一套对话
+  const [agentOpen, setAgentOpen] = useState(false);
   // 模拟演练状态
   const [running, setRunning] = useState(false);
   const [runStates, setRunStates] = useState({});
@@ -778,6 +782,46 @@ export default function MultiStationCanvasPage() {
   );
   const currentSubgraph = inSubgraph ? subgraphs[view.nodeId] : null;
 
+  // Agent 编排在父图与子图里的上下文：父图给工站群与工站，子图给设备能力目录
+  const agentInSubgraph = inSubgraph && stationNode?.data?.deviceKind !== "smartaccess" && Boolean(stationCatalog && !stationCatalog.unavailable);
+  const agentContext = useMemo(
+    () =>
+      inSubgraph
+        ? { device_key: stationDeviceKey, catalog: stationCatalog }
+        : { group, devices: paletteDevices },
+    [inSubgraph, stationDeviceKey, stationCatalog, group, paletteDevices]
+  );
+
+  /**
+   * 把 Agent 生成的画布铺到当前画布上；父图里换了设备的工站会丢掉原来的子流程。
+   *
+   * Args:
+   *     next: 生成的画布 JSON。
+   */
+  function applyAgentGraph(next) {
+    if (inSubgraph) {
+      editorRef.current?.loadGraph(next);
+      return;
+    }
+    const previous = rootGraphRef.current;
+    const previousById = new Map((previous?.nodes || []).map((node) => [node.id, node]));
+    setSubgraphs((current) => {
+      const kept = {};
+      (next.nodes || []).forEach((node) => {
+        const subgraph = current[node.id];
+        const sameDevice =
+          node.type === "station" &&
+          previousById.get(node.id)?.data?.deviceKey === node.data?.deviceKey &&
+          node.data?.deviceKey;
+        if (subgraph && sameDevice) {
+          kept[node.id] = subgraph;
+        }
+      });
+      return kept;
+    });
+    editorRef.current?.loadGraph(next);
+  }
+
   const rootContextValue = useMemo(
     () => ({
       msDevices: paletteDevices.map((device) => ({
@@ -872,6 +916,11 @@ export default function MultiStationCanvasPage() {
 
   const toolbar = (
     <>
+      {editable && !running && (inSubgraph ? agentInSubgraph : true) && (
+        <Button icon={<RobotOutlined />} onClick={() => setAgentOpen(true)}>
+          Agent 编排
+        </Button>
+      )}
       {editable && !inSubgraph && (
         <Button
           icon={<ClusterOutlined />}
@@ -1240,6 +1289,30 @@ export default function MultiStationCanvasPage() {
         idExtra="中文、字母、数字、-、_，2 到 64 个字符"
         versionExtra={isCreating ? "首次保存默认 1.0.0" : "每次保存生成新版本，旧版本不会被覆盖"}
       />
+      {inSubgraph ? (
+        <AgentComposeDrawer
+          open={agentOpen}
+          onClose={() => setAgentOpen(false)}
+          canvasType="device"
+          context={agentContext}
+          currentGraph={currentSubgraph?.graph || null}
+          sessionKey={`sub:${view.nodeId}:${stationDeviceKey}`}
+          scopeLabel={stationNode?.data?.displayName || ""}
+          onApply={applyAgentGraph}
+        />
+      ) : (
+        <AgentComposeDrawer
+          open={agentOpen}
+          onClose={() => setAgentOpen(false)}
+          canvasType="multi_station"
+          context={agentContext}
+          currentGraph={graph}
+          sessionKey={`root:${groupId}`}
+          scopeLabel={group ? group.name : "演示编排"}
+          applyDisabled={running}
+          onApply={applyAgentGraph}
+        />
+      )}
     </CanvasShell>
   );
 }

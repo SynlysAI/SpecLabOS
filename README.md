@@ -44,6 +44,7 @@ npm run dev
   - `GET`、`DELETE /api/workflow-templates/{template_id}/versions/{template_version}`
   - `POST /api/workflow-canvas/validate`、`POST /api/workflow-canvas/save`
   - `GET /api/devices/{device_key}/catalog`（设备能力目录）
+  - `POST /api/canvas-agent/compose`（Agent 编排：按自然语言描述生成画布 JSON）
 - 任务：
   - `GET`、`POST /api/workflow-runs`（列表；基于模板创建运行）
   - `GET /api/workflow-runs/{run_id}`
@@ -108,6 +109,17 @@ API 接入的设备也能用画布编排：选一台设备，把它的能力拖�
 - 工站位置不用平台维护：调度系统按工站名称找到位置，工站群里只需要写清楚有哪些工站、工站在调度系统里登记的名称、小车与调度系统地址。
 - 没有真实小车时可以用模拟调度系统联调：`cd backend && conda run -n SpecLabOS python -m mock_devices.xinsong_scheduler --port 9999 --callback http://127.0.0.1:8010/api/agv/callbacks/lab_a`。
 - 原型阶段流程保存在当前浏览器；设备列表、能力目录与单设备模板读取的是真实接口。设计与数据结构见 [docs/superpowers/specs/2026-12-13-multi-station-orchestration-prototype.md](docs/superpowers/specs/2026-12-13-multi-station-orchestration-prototype.md)，AGV 接入见 [docs/superpowers/specs/2026-12-14-agv-transport-integration.md](docs/superpowers/specs/2026-12-14-agv-transport-integration.md)。
+
+### Agent 编排（自然语言生成工作流）
+
+画布右上角的「Agent 编排」按钮打开右侧对话抽屉，用一句话描述流程，大模型按当前画布可用的资源生成工作流并直接铺到画布上；之后可以继续对话做增量修改，比如「把等待改成 60 秒」「核磁后面再加一步 AGV 送到拉曼」。
+
+- 可用范围：设备工作流画布（API 接入设备）、SmartAccess 画板、多工站调度的父图，以及进入工站后的单设备子图。SmartAccess 工站的子流程引用的是站端模板，不支持 Agent 编排。
+- 大模型只能从当前画布的可用清单里选：单设备画布是设备能力目录里的能力与任务类型，多工站父图是工站群里的工站，SmartAccess 画板是设备锚点。匹配不到的能力、工站会留空并在对话里提示，画布上会照常标红。
+- 生成结果是整图替换：单设备画布按顺序生成 `step-1、step-2…`，多工站父图里换了设备的工站会丢掉原来的子流程，没换设备的工站保留子流程。
+- 多轮对话带上历史消息与当前画布，每轮返回的都是完整步骤；对话里保留每轮的步骤预览，可以回头「重新应用」某一轮的结果。
+- 大模型接口复用 `config.yaml` 里的 `llm`（OpenAI 兼容的 `chat/completions`），需要配置 `base_url`、`api_key` 与 `model`；模拟演练进行中只生成不改画布。
+- 接口：`POST /api/canvas-agent/compose`，入参 `canvas_type`（`device` / `multi_station` / `smartaccess`）、`messages`、`current_graph`、`context`，返回 `reply`、`graph`、`steps_summary`、`warnings`。
 
 ### 标准接口设备接入
 

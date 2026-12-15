@@ -39,6 +39,7 @@ from app.runners.smartaccess_node_sweeper import SmartAccessNodeSweeper
 from app.runners.smartaccess_run_sweeper import SmartAccessRunSweeper
 from app.runners.workflow_dispatcher import WorkflowDispatcher
 from app.runners.workflow_runner import WorkflowRunner
+from app.services.canvas_agent_service import CanvasAgentService
 from app.services.device_permission_service import DevicePermissionService
 from app.services.device_service import DeviceService
 from app.services.device_status_service import DeviceStatusService
@@ -116,6 +117,12 @@ def get_workflow_template_repository() -> WorkflowTemplateRepository:
 def get_workflow_canvas_service() -> WorkflowCanvasService:
     """构建并缓存 API 设备画布服务。"""
     return WorkflowCanvasService(get_workflow_template_repository())
+
+
+@lru_cache(maxsize=1)
+def get_canvas_agent_service() -> CanvasAgentService:
+    """构建并缓存画布 Agent 编排服务。"""
+    return CanvasAgentService()
 
 
 @lru_cache(maxsize=1)

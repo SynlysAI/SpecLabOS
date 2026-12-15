@@ -281,6 +281,14 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
       autoLayout: () => setNodes((current) => model.autoLayout(current, edges)),
       // 适配画布时最多放大到原始比例，避免短链路被放得过大
       fitView: (options) => fitView({ maxZoom: 1, ...(options || {}) }),
+      // 整图替换：Agent 编排生成结果直接铺到画布上，等节点渲染完再适配画布
+      loadGraph: (graph) => {
+        const flow = model.graphToFlow(graph);
+        setExpandedIds(new Set());
+        setNodes(flow.nodes);
+        setEdges(flow.edges);
+        setTimeout(() => fitView({ padding: 0.25, duration: 300, maxZoom: 1 }), 80);
+      },
       focusNode: (nodeId) => {
         setExpandedIds((current) => {
           if (current.has(nodeId)) {
@@ -293,7 +301,7 @@ const CanvasEditorInner = forwardRef(function CanvasEditorInner(
         fitView({ nodes: [{ id: nodeId }], duration: 400, maxZoom: 1 });
       },
     }),
-    [addNode, updateNodeData, removeNodeById, toggleExpand, edges, fitView, model, setNodes]
+    [addNode, updateNodeData, removeNodeById, toggleExpand, edges, fitView, model, setNodes, setEdges]
   );
 
   const actions = useMemo(

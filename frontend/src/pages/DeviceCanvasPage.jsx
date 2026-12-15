@@ -5,6 +5,7 @@ import {
   ApartmentOutlined,
   CheckCircleOutlined,
   CompressOutlined,
+  RobotOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
 import CanvasEditor from "../components/canvasKit/CanvasEditor";
@@ -12,6 +13,7 @@ import CanvasNode from "../components/canvasKit/CanvasNode";
 import CanvasShell from "../components/canvasKit/CanvasShell";
 import NodePalette from "../components/canvasKit/NodePalette";
 import SaveTemplateDialog from "../components/canvasKit/SaveTemplateDialog";
+import AgentComposeDrawer from "../components/canvasAgent/AgentComposeDrawer";
 import { DEVICE_NODE_TYPES, buildDeviceNodeMeta } from "../components/deviceCanvas/deviceCanvasRegistry";
 import { buildPaletteGroups } from "../components/deviceCanvas/deviceCanvasNodes";
 import { createDeviceCanvasModel, localValidate } from "../components/deviceCanvas/deviceCanvasModel";
@@ -82,6 +84,8 @@ export default function DeviceCanvasPage() {
   const [serverOk, setServerOk] = useState(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Agent 编排抽屉
+  const [agentOpen, setAgentOpen] = useState(false);
   const editorRef = useRef(null);
 
   const editable = isCreating || mode === "edit";
@@ -174,6 +178,9 @@ export default function DeviceCanvasPage() {
   );
 
   const handleGraphChange = useCallback((next) => setGraph(next), []);
+
+  // Agent 编排的上下文：设备标识与能力目录，大模型只能从这里面的能力里选
+  const agentContext = useMemo(() => ({ device_key: deviceKey, catalog }), [deviceKey, catalog]);
 
   const localIssues = useMemo(
     () => (graph && catalog ? localValidate(graph.nodes, graph.edges, catalog) : []),
@@ -312,6 +319,11 @@ export default function DeviceCanvasPage() {
       meta={catalog ? `设备：${catalog.name || deviceKey}` : null}
       toolbar={
         <>
+          {editable && catalog && (
+            <Button icon={<RobotOutlined />} onClick={() => setAgentOpen(true)}>
+              Agent 编排
+            </Button>
+          )}
           {editable && (
             <Button
               icon={<ApartmentOutlined />}
@@ -394,6 +406,16 @@ export default function DeviceCanvasPage() {
         saving={saving}
         onCancel={() => setSaveOpen(false)}
         onOk={handleSave}
+      />
+      <AgentComposeDrawer
+        open={agentOpen}
+        onClose={() => setAgentOpen(false)}
+        canvasType="device"
+        context={agentContext}
+        currentGraph={graph}
+        sessionKey={`device:${deviceKey}`}
+        scopeLabel={catalog ? catalog.name || deviceKey : ""}
+        onApply={(next) => editorRef.current?.loadGraph(next)}
       />
     </CanvasShell>
   );

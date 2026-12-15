@@ -5,8 +5,10 @@ import {
   ApartmentOutlined,
   CheckCircleOutlined,
   CompressOutlined,
+  RobotOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
+import AgentComposeDrawer from "../components/canvasAgent/AgentComposeDrawer";
 import CanvasEditor from "../components/canvasKit/CanvasEditor";
 import CanvasNode from "../components/canvasKit/CanvasNode";
 import CanvasShell from "../components/canvasKit/CanvasShell";
@@ -87,6 +89,8 @@ export default function SmartAccessCanvasPage() {
   const [pickerOpen, setPickerOpen] = useState(isCreating && !presetDeviceId);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Agent 编排抽屉
+  const [agentOpen, setAgentOpen] = useState(false);
   const editorRef = useRef(null);
 
   const editable = !unsupported && (isCreating || isCopy || mode === "edit");
@@ -191,6 +195,12 @@ export default function SmartAccessCanvasPage() {
   }, [isCreating, templateIdParam, versionParam, sourceDeviceId]);
 
   const handleGraphChange = useCallback((next) => setGraph(next), []);
+
+  // Agent 编排的上下文：设备标识与锚点配置，大模型只能从这些锚点里选
+  const agentContext = useMemo(
+    () => ({ device_id: deviceId, device_name: device?.name || "", anchors: device?.anchors || null }),
+    [deviceId, device]
+  );
 
   const localIssues = useMemo(
     () =>
@@ -360,6 +370,11 @@ export default function SmartAccessCanvasPage() {
       meta={device ? `设备：${device.name || device.device_id}` : null}
       toolbar={
         <>
+          {editable && device && (
+            <Button icon={<RobotOutlined />} onClick={() => setAgentOpen(true)}>
+              Agent 编排
+            </Button>
+          )}
           {editable && (
             <Button
               icon={<ApartmentOutlined />}
@@ -465,6 +480,16 @@ export default function SmartAccessCanvasPage() {
         }
         onCancel={() => setSaveOpen(false)}
         onOk={handleSave}
+      />
+      <AgentComposeDrawer
+        open={agentOpen}
+        onClose={() => setAgentOpen(false)}
+        canvasType="smartaccess"
+        context={agentContext}
+        currentGraph={graph}
+        sessionKey={`smartaccess:${deviceId}`}
+        scopeLabel={device ? device.name || deviceId : ""}
+        onApply={(next) => editorRef.current?.loadGraph(next)}
       />
     </CanvasShell>
   );

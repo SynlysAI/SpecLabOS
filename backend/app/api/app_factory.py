@@ -14,6 +14,7 @@ from starlette.responses import JSONResponse, Response as StarletteResponse
 from app.api.routes import (
     agv,
     auth,
+    canvas_agent,
     data_assets,
     devices,
     external_experiment_dispatches,
@@ -75,6 +76,7 @@ def create_app(
     application.include_router(external_experiment_dispatches.router)
     application.include_router(data_assets.router)
     application.include_router(workflow_canvas.router)
+    application.include_router(canvas_agent.router)
     application.include_router(workflow_templates.router)
     application.include_router(workflows.router)
     application.include_router(workflows.workflow_runs_router)
