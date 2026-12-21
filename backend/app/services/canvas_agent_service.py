@@ -30,7 +30,7 @@ SMARTACCESS_FORMAT = "sa-canvas/v1"
 VALID_AGV_ACTIONS = {"deliver", "pickup", "dropoff"}
 VALID_AGV_OWNERS = {"source_station", "target_station", "shared"}
 VALID_TIMEOUT_POLICIES = {"fail", "skip", "manual"}
-VALID_SA_ACTIONS = {"click", "double_click", "type", "hotkey", "press_enter", "ocr", "wait"}
+VALID_SA_ACTIONS = {"click", "double_click", "right_click", "type", "hotkey", "press_enter", "ocr", "wait"}
 VALID_OCR_MATCH_MODES = {"contains", "equals", "regex", "not_empty"}
 
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
@@ -303,9 +303,10 @@ def build_system_prompt(
         compact = _compact_smartaccess_context(context)
         spec = (
             "当前画布类型：SmartAccess 桌面自动化工作流。\n"
-            "steps 中每个元素只能是以下七种之一：\n"
+            "steps 中每个元素只能是以下八种之一：\n"
             '- 单击：{"type": "click", "viewId": "视图ID，默认 main", "anchorId": "来自 anchors 的 id", "waitSeconds": 1}\n'
             '- 双击：{"type": "double_click", "viewId": "main", "anchorId": "锚点id", "waitSeconds": 1}\n'
+            '- 右键单击：{"type": "right_click", "viewId": "main", "anchorId": "锚点id", "waitSeconds": 1}\n'
             '- 输入：{"type": "type", "viewId": "main", "anchorId": "锚点id", "value": "要输入的文本", "inputMode": "free|incrementing", "waitSeconds": 1}\n'
             '- 快捷键：{"type": "hotkey", "viewId": "main", "anchorId": "锚点id", "value": "如 ctrl+v", "waitSeconds": 1}\n'
             '- 回车：{"type": "press_enter", "viewId": "main", "anchorId": "锚点id", "waitSeconds": 1}\n'

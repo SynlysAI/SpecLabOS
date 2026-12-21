@@ -32,6 +32,7 @@ const STEP_LABELS = {
   confirm: { label: "确认", color: MS_COLORS.confirm },
   click: { label: "单击", color: KIND_COLORS.task },
   double_click: { label: "双击", color: KIND_COLORS.task },
+  right_click: { label: "右键单击", color: KIND_COLORS.task },
   type: { label: "输入", color: KIND_COLORS.control },
   hotkey: { label: "快捷键", color: KIND_COLORS.task },
   press_enter: { label: "回车", color: KIND_COLORS.task },
