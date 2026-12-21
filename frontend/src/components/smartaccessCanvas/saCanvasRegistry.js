@@ -9,6 +9,7 @@ export const SA_NODE_TYPES = [
   "end",
   "click",
   "double_click",
+  "right_click",
   "type",
   "hotkey",
   "press_enter",

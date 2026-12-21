@@ -11,6 +11,7 @@ CanvasNodeType = Literal[
     "end",
     "click",
     "double_click",
+    "right_click",
     "type",
     "hotkey",
     "press_enter",

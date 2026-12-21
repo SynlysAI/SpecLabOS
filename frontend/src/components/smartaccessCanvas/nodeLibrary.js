@@ -10,7 +10,7 @@ export const ACTION_GROUPS = [
     key: "mouse",
     label: "鼠标键盘",
     color: "#0d4f8c",
-    items: ["click", "double_click", "hotkey", "press_enter"],
+    items: ["click", "double_click", "right_click", "hotkey", "press_enter"],
   },
   { key: "input", label: "输入", color: "#c2410c", items: ["type"] },
   { key: "vision", label: "识别", color: "#6d28d9", items: ["ocr"] },
@@ -50,6 +50,14 @@ export const NODE_META = {
     color: "#0d4f8c",
     icon: "double_click",
     description: "双击锚点所在位置",
+  },
+  right_click: {
+    label: "右键单击",
+    kind: "action",
+    hasAnchor: true,
+    color: "#0d4f8c",
+    icon: "right_click",
+    description: "右键点击锚点所在位置",
   },
   type: {
     label: "输入",

@@ -103,7 +103,7 @@
 }
 ```
 
-节点类型即动作：`start`、`end`、`click`、`double_click`、`type`、`hotkey`、`press_enter`、`ocr`、`wait`。节点 ID 在一张画布内唯一；坐标为画布像素。
+节点类型即动作：`start`、`end`、`click`、`double_click`、`right_click`、`type`、`hotkey`、`press_enter`、`ocr`、`wait`。节点 ID 在一张画布内唯一；坐标为画布像素。
 
 ### 5.4 画布字段与工作流契约的映射
 
