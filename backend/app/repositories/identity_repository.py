@@ -103,12 +103,29 @@ class UserRepository:
         return UserRepository.get_collection().find_one({"user_id": user_id})
 
     @staticmethod
+    def find_by_external(provider: str, external_id: str) -> Optional[dict]:
+        """按外部身份标识查询用户。
+
+        Args:
+            provider: 外部身份提供方，例如 plane。
+            external_id: 外部身份稳定标识，例如 plane 用户 ID。
+
+        Returns:
+            用户文档或 None。
+        """
+        return UserRepository.get_collection().find_one(
+            {"external_provider": provider, "external_id": external_id}
+        )
+
+    @staticmethod
     def create(
         username: str,
         password_hash: str,
         role: str,
         organization: str,
         created_by: Optional[str],
+        external_provider: Optional[str] = None,
+        external_id: Optional[str] = None,
     ) -> dict:
         """创建用户。
 
@@ -118,6 +135,8 @@ class UserRepository:
             role: 用户角色。
             organization: 所属单位。
             created_by: 创建者用户 ID。
+            external_provider: 外部身份提供方，None 表示普通 AI4MS 账号。
+            external_id: 外部身份稳定标识，None 表示普通 AI4MS 账号。
 
         Returns:
             已创建的用户文档。
@@ -134,6 +153,8 @@ class UserRepository:
             "updated_at": now,
             "last_login_at": None,
             "created_by": created_by,
+            "external_provider": external_provider,
+            "external_id": external_id,
         }
         try:
             UserRepository.get_collection().insert_one(doc)

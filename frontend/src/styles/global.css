@@ -553,6 +553,15 @@ a {
   text-align: center;
 }
 
+.auth-divider {
+  margin: 18px 0 14px;
+}
+
+.auth-plane-entry {
+  height: 46px;
+  border-radius: 14px;
+}
+
 .auth-loading {
   min-height: 100vh;
   display: grid;
