@@ -54,7 +54,7 @@ class PlaneSettings(BaseModel):
     """OpenEVA(plane) 账号登录配置。"""
 
     # OpenEVA 实例地址；置空表示未启用 OpenEVA 账号登录
-    base_url: str = "http://10.26.15.92:3300"
+    base_url: str = "https://openeva.xmuzc.com"
     # 登录验证地址，留空时回落到 base_url
     auth_base_url: str = ""
     # 普通接口超时秒数；登录链路超时取 max(10, 该值)

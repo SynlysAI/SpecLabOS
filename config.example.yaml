@@ -23,7 +23,7 @@ auth:
 
 plane:
   # OpenEVA(plane) 实例地址，置空表示不启用 OpenEVA 账号登录
-  base_url: http://10.26.15.92:3300
+  base_url: https://openeva.xmuzc.com
   # 登录验证地址，留空时回落到 base_url
   auth_base_url: ""
   # 普通接口超时（秒）；登录链路超时取 max(10, 该值)
