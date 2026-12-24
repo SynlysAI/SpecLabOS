@@ -94,13 +94,26 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  const applyLoginResult = (data) => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
+    setUser({ ...data.user, status: "active" });
+  };
+
   const signIn = async (username, password) => {
     setLoading(true);
     try {
       const response = await authApi.login({ username, password });
-      const data = extractData(response);
-      sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
-      setUser({ ...data.user, status: "active" });
+      applyLoginResult(extractData(response));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const signInWithPlane = async (email, password) => {
+    setLoading(true);
+    try {
+      const response = await authApi.planeLogin({ email, password });
+      applyLoginResult(extractData(response));
     } finally {
       setLoading(false);
     }
@@ -110,9 +123,7 @@ export function AuthProvider({ children }) {
     setLoading(true);
     try {
       const response = await authApi.register(params);
-      const data = extractData(response);
-      sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
-      setUser({ ...data.user, status: "active" });
+      applyLoginResult(extractData(response));
     } finally {
       setLoading(false);
     }
@@ -133,6 +144,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: !authEnabled || Boolean(user),
         refreshCurrentUser,
         signIn,
+        signInWithPlane,
         signUp,
         signOut
       }}

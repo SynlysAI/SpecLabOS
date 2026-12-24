@@ -21,6 +21,16 @@ auth:
   user_mongo_uri: <SAME_AS_AI4MS_MONGODB_URI>
   user_database: ai4ms
 
+plane:
+  # OpenEVA(plane) 实例地址，置空表示不启用 OpenEVA 账号登录
+  base_url: https://openeva.xmuzc.com
+  # 登录验证地址，留空时回落到 base_url
+  auth_base_url: ""
+  # 普通接口超时（秒）；登录链路超时取 max(10, 该值)
+  request_timeout_seconds: 3.0
+  # 为 OpenEVA 身份自动创建的临时账号默认机构
+  default_organization: OpenEVA用户
+
 rabbitmq:
   host: 127.0.0.1
   port: 5672

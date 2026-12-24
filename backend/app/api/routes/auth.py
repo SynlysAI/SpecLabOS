@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from app.core.auth import get_current_user_optional
 from app.core.config import get_settings
 from app.services.auth_service import AuthConfigurationError, login, register
+from app.services.plane_auth_service import PlaneAuthError, plane_login
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -14,6 +15,13 @@ class LoginRequest(BaseModel):
     """登录请求体。"""
 
     username: str
+    password: str
+
+
+class PlaneLoginRequest(BaseModel):
+    """OpenEVA(plane) 账号登录请求体。"""
+
+    email: str
     password: str
 
 
@@ -50,6 +58,24 @@ async def login_endpoint(payload: LoginRequest) -> AuthResponse:
         raise HTTPException(status_code=500, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
+
+
+@router.post("/plane-login", response_model=AuthResponse)
+async def plane_login_endpoint(payload: PlaneLoginRequest) -> AuthResponse:
+    """使用 OpenEVA(plane) 账号邮箱密码登录。
+
+    Args:
+        payload: OpenEVA 账号邮箱与密码。
+
+    Returns:
+        与 /api/v1/auth/login 完全一致的认证成功响应。
+    """
+    try:
+        return AuthResponse(data=plane_login(payload.email, payload.password))
+    except AuthConfigurationError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    except PlaneAuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
 @router.post("/register", response_model=AuthResponse)

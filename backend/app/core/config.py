@@ -50,6 +50,19 @@ class AuthSettings(BaseModel):
     user_database: str = "ai4ms"
 
 
+class PlaneSettings(BaseModel):
+    """OpenEVA(plane) 账号登录配置。"""
+
+    # OpenEVA 实例地址；置空表示未启用 OpenEVA 账号登录
+    base_url: str = "https://openeva.xmuzc.com"
+    # 登录验证地址，留空时回落到 base_url
+    auth_base_url: str = ""
+    # 普通接口超时秒数；登录链路超时取 max(10, 该值)
+    request_timeout_seconds: float = 3.0
+    # 为 OpenEVA 身份自动创建的临时账号默认机构
+    default_organization: str = "OpenEVA用户"
+
+
 class SmartAccessSettings(BaseModel):
     """SmartAccess 接入配置。"""
 
@@ -165,6 +178,7 @@ class Settings(BaseModel):
     minio: MinioSettings = Field(default_factory=MinioSettings)
     datahub: DataHubSettings = Field(default_factory=DataHubSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
+    plane: PlaneSettings = Field(default_factory=PlaneSettings)
     smartaccess: SmartAccessSettings = Field(default_factory=SmartAccessSettings)
     external_api: ExternalApiSettings = Field(default_factory=ExternalApiSettings)
     rabbitmq: RabbitMQSettings = Field(default_factory=RabbitMQSettings)
@@ -297,6 +311,10 @@ ENV_OVERRIDE_MAP: dict[str, tuple[str, str]] = {
     "RABBITMQ_USERNAME": ("rabbitmq", "username"),
     "RABBITMQ_PASSWORD": ("rabbitmq", "password"),
     "SPECLABOS_API_KEY": ("external_api", "api_token"),
+    "PLANE_BASE_URL": ("plane", "base_url"),
+    "PLANE_AUTH_BASE_URL": ("plane", "auth_base_url"),
+    "PLANE_REQUEST_TIMEOUT_SECONDS": ("plane", "request_timeout_seconds"),
+    "PLANE_DEFAULT_ORGANIZATION": ("plane", "default_organization"),
 }
 
 

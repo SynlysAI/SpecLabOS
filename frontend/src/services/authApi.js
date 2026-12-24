@@ -14,6 +14,19 @@ export function login(params) {
 }
 
 /**
+ * 使用 OpenEVA(plane) 账号邮箱密码登录。
+ *
+ * Args:
+ *     params: OpenEVA 账号邮箱和密码。
+ *
+ * Returns:
+ *     登录响应 Promise，结构与普通登录一致。
+ */
+export function planeLogin(params) {
+  return http.post("/api/v1/auth/plane-login", params);
+}
+
+/**
  * 使用 AI4MS 邀请码注册账号。
  *
  * Args:
