@@ -52,6 +52,32 @@ npm run dev
   - `POST /api/devices/{device_key}/tasks/run`（同步执行一个任务到结束，界面上的按钮用）
 - 其它：`GET /api/devices`、`GET /api/logs`、`POST /api/workflows`（即编即跑的旧接口，保留）
 
+## 账号登录
+
+平台登录走 AI4MS 统一认证，签发的是 SpecLabOS 自己的令牌；前端把令牌存在 sessionStorage，请求带 `Authorization: Bearer <token>`。
+
+- 统一门户账号：`POST /api/v1/auth/login`（用户名 + 密码）、`POST /api/v1/auth/register`（邀请码注册）、`GET /api/v1/auth/me`（当前登录状态）；从 AI4MS 门户带 token 跳转进来时自动免登录。
+- OpenEVA 账号：`POST /api/v1/auth/plane-login`，请求体 `{"email": "...", "password": "..."}`，成功返回的 `code` / `message` / `data` 与 `/api/v1/auth/login` 完全一致（`data.token` + `data.user`），SmartAccess 可以复用同一套处理。
+
+### OpenEVA 账号登录
+
+用 OpenEVA（plane）账号的邮箱 + 密码直接登录，不需要另申请 AI4MS 账号。后端先向 OpenEVA 验证密码，再为这个 plane 身份在 AI4MS 用户库里准备一个临时账号（首次登录自动创建，之后复用），最后签发 SpecLabOS 令牌。
+
+- 验证流程：OpenEVA 没有面向服务端的 JSON 密码校验接口，后端用同一个 cookie jar 走三步 —— `GET {base}/auth/get-csrf-token/` 取 CSRF token → `POST {base}/auth/sign-in/` 提交表单（不跟随重定向）→ `GET {base}/api/users/me/` 读取 plane 用户 ID 与显示名。
+- 失败状态码：邮箱或密码错误 401、账号已禁用 401、尝试过于频繁 429、OpenEVA 已禁用密码登录 403、OpenEVA 未完成初始化 503、未配置 OpenEVA 地址 503、OpenEVA 不可达或响应异常 502。
+- 临时账号：按 plane 用户 ID 查找（用户文档上的 `external_provider=plane`、`external_id=<plane 用户 ID>`），有就复用并更新登录时间，没有才新建；密码是随机串的哈希，不能用密码登录这个账号；角色 `user`，机构默认 `OpenEVA用户`。
+- 用户名：优先取显示名里的 ASCII 可读字符（去掉 `[^0-9A-Za-z._-]`、首尾去 `._-`、截 32 位），取不到用 `plane_` + 显示名，再取不到用 `plane_` + plane 用户 ID 前 12 位；重名时加 `sha256(plane 用户 ID)` 前 6 位后缀，仍冲突再加 `-2 … -19`。
+- 不按邮箱匹配已有的 AI4MS 账号：即使邮箱相同也会新建临时账号，避免账号串号。
+- 登录页入口：登录卡片顶部两个页签「统一门户账号 / OpenEVA 账号」，页面内切换；OpenEVA 页签只有邮箱 + 密码，切换页签时保留已填内容并清掉上一次的报错提示。
+- 注意：OpenEVA 侧按出口 IP 限流（缺省约 10 次/分钟/IP），本方所有用户共享这份配额。
+
+`config.yaml` 里的 `plane` 配置（同名环境变量可覆盖，环境变量只在非空时生效）：
+
+- `plane.base_url` / `PLANE_BASE_URL`：OpenEVA 实例地址，默认 `https://openeva.xmuzc.com`；置空表示不启用 OpenEVA 账号登录，接口返回 503。
+- `plane.auth_base_url` / `PLANE_AUTH_BASE_URL`：登录验证地址，留空时回落到 `base_url`。
+- `plane.request_timeout_seconds` / `PLANE_REQUEST_TIMEOUT_SECONDS`：普通接口超时秒数，默认 3.0；登录链路要跑高迭代哈希和两次跳转，超时取 `max(10, 该值)`。
+- `plane.default_organization` / `PLANE_DEFAULT_ORGANIZATION`：临时账号的默认机构，默认 `OpenEVA用户`。
+
 ## SmartAccess 接入
 
 SpecLabOS 接收 SmartAccess 桌面端发布的 workflow 模板，并发起远程运行任务。SmartAccess 模板与 API 接入设备的模板一起，在前端「工作流中心 → 工作流模板」页统一管理；下发后的任务统一在「任务中心 → 任务运行」页查看。
