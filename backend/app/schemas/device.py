@@ -8,7 +8,10 @@ class DeviceStatusSnapshot(BaseModel):
 
     state: str = "idle"
     message: str = ""
-    updated_at: str = "--"
+    # 最近一次真实状态探测的时间;没有探测记录时为「暂无」
+    updated_at: str = "暂无"
+    # 执行端真实心跳时间;SmartAccess 设备用,没有心跳时为「暂无」
+    last_heartbeat_at: str = "暂无"
 
 
 class DeviceItem(BaseModel):

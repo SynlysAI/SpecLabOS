@@ -1,6 +1,5 @@
 """设备服务。"""
 
-from datetime import datetime
 from typing import Any
 
 from app.core.config import get_settings
@@ -116,6 +115,7 @@ class DeviceService:
                     f"连接：{device.connection_status}，执行：{device.execution_status}"
                 ),
                 "updated_at": updated_at,
+                "last_heartbeat_at": device.last_heartbeat_at or "暂无",
             },
         }
         image_url = device.image_url or DeviceService._get_config_image_url(
@@ -163,16 +163,16 @@ class DeviceService:
 
     @staticmethod
     def _format_updated_at(device: DeviceResource) -> str:
-        """格式化状态更新时间。
+        """格式化最近探测时间。
 
         Args:
             device: 设备资源。
 
         Returns:
-            前端展示时间。
+            前端展示时间;没有做过探测时返回「暂无」。
         """
         if device.status_updated_at is None:
-            return datetime.now().strftime("%Y-%m-%d %H:%M")
+            return "暂无"
         return device.status_updated_at.strftime("%Y-%m-%d %H:%M")
 
     @staticmethod
