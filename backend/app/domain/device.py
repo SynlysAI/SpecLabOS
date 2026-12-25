@@ -34,7 +34,10 @@ class DeviceResource(BaseModel):
     # 发布人;SmartAccess 接入设备为执行端点击发布的登录用户名
     published_by: str = ""
     status_sources: list[str] = Field(default_factory=list)
+    # 最近一次真实状态探测完成的时间;没探测过就保持 None
     status_updated_at: datetime | None = None
     status_message: str = ""
+    # 执行端上报的真实心跳时间文本(已转 UTC+8);SmartAccess 设备用,没有心跳时为空
+    last_heartbeat_at: str = ""
     # 设备列表里的排序值，越小越靠前；由设备网关给出的设备带这个值
     display_order: int | None = None

@@ -1,6 +1,5 @@
 """SmartAccess 虚拟设备服务。"""
 
-from datetime import datetime
 from typing import Any
 
 from pymongo.errors import PyMongoError
@@ -339,13 +338,13 @@ class SmartAccessDeviceService:
         """根据已发布模板设置虚拟设备可用状态。
 
         注意: ``connection_status`` 由 ``_apply_node_status`` 统一按心跳注入,
-        此处不再硬编码 online。
+        此处不再硬编码 online;``status_updated_at`` 只表示真实探测时间,
+        SmartAccess 设备不参与探测,这里不写。
 
         Args:
             resource: SmartAccess 虚拟设备资源。
         """
         workflow_count = len(resource.capabilities)
-        resource.status_updated_at = datetime.now()
         resource.execution_status = "idle"
         resource.status_sources = ["smartaccess", "published_workflow"]
         resource.status_message = (
@@ -357,14 +356,13 @@ class SmartAccessDeviceService:
         """根据最近运行记录推断虚拟设备执行状态。
 
         注意: ``connection_status`` 由 ``_apply_node_status`` 统一按心跳注入,
-        此处仅推断 ``execution_status``。
+        此处仅推断 ``execution_status``,不写 ``status_updated_at``。
 
         Args:
             resource: 设备资源。
             run: SmartAccess 运行记录。
         """
         status = run.get("status", "queued")
-        resource.status_updated_at = datetime.now()
         resource.status_sources = ["smartaccess", "run_record"]
         if status in ACTIVE_RUN_STATUSES:
             resource.execution_status = "running" if status == "running" else "idle"
@@ -378,11 +376,13 @@ class SmartAccessDeviceService:
             resource.execution_status = "idle"
             resource.status_message = "最近 SmartAccess 运行成功"
 
-    def _build_node_status_map(self) -> dict[str, str]:
-        """构建节点 ID 到在线状态的映射。
+    def _build_node_status_map(self) -> dict[str, dict]:
+        """构建节点 ID 到节点视图的映射。
 
         Returns:
-            ``{node_id: "online" | "offline"}``;节点服务不可用时返回空字典。
+            ``{node_id: 节点视图}``;节点服务不可用时返回空字典。
+            视图里的 ``status`` 用于判定在线状态,``last_heartbeat_at``
+            是执行端真实心跳时间(已由节点服务转成 UTC+8 文本)。
         """
         if self._node_service is None:
             return {}
@@ -390,18 +390,34 @@ class SmartAccessDeviceService:
             nodes = self._node_service.list_nodes()
         except Exception:  # noqa: BLE001 - 节点查询失败不应阻断设备列表
             return {}
-        return {item.get("node_id", ""): item.get("status", "offline") for item in nodes}
+        return {item.get("node_id", ""): item for item in nodes}
+
+    @staticmethod
+    def _resolve_heartbeat_text(node: dict[str, Any]) -> str:
+        """取节点视图里的真实心跳时间文本。
+
+        节点视图的 ``last_heartbeat_at`` 已由 SmartAccessNodeService 用
+        ``format_datetime`` 转成 UTC+8 的 ``%Y-%m-%d %H:%M``;节点没有心跳时是 ``--``。
+
+        Args:
+            node: 节点视图字典,查不到节点时传空字典。
+
+        Returns:
+            心跳时间文本;没有心跳时返回空串。
+        """
+        text = str(node.get("last_heartbeat_at") or "")
+        return "" if text in {"", "--"} else text
 
     @staticmethod
     def _apply_node_status(
         resource: DeviceResource,
-        node_status_map: dict[str, str],
+        node_status_map: dict[str, dict],
     ) -> None:
-        """根据执行端心跳状态注入 ``connection_status``。
+        """根据执行端心跳注入 ``connection_status`` 与真实心跳时间。
 
         Args:
             resource: SmartAccess 虚拟设备资源。
-            node_status_map: 节点 ID 到在线状态的映射。
+            node_status_map: 节点 ID 到节点视图的映射。
         """
         prefix = "smartaccess:"
         node_id = str((resource.connection or {}).get("smartaccess_node_id") or "")
@@ -411,8 +427,9 @@ class SmartAccessDeviceService:
                 if resource.device_id.startswith(prefix)
                 else resource.device_id
             )
-        node_status = node_status_map.get(node_id)
-        resource.status_updated_at = datetime.now()
+        node = node_status_map.get(node_id) or {}
+        node_status = node.get("status")
+        resource.last_heartbeat_at = SmartAccessDeviceService._resolve_heartbeat_text(node)
         if node_status == "online":
             resource.connection_status = "online"
             if "node_heartbeat" not in resource.status_sources:

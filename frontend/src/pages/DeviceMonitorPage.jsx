@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Button, Card, Col, Image, message, Row, Space, Spin, Table, Tabs, Tag } from "antd";
+import { Alert, Button, Card, Col, Image, Input, message, Row, Space, Spin, Table, Tabs, Tag } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 
 import DeviceDetailDrawer from "../components/DeviceDetailDrawer";
@@ -106,6 +106,28 @@ function filterDevicesByAccessMode(items, activeTab) {
 }
 
 /**
+ * 按关键字筛选设备列表。
+ *
+ * Args:
+ *     items: 已规范化的设备列表。
+ *     keyword: 用户输入的关键字。
+ *
+ * Returns:
+ *     命中关键字的设备列表；关键字为空时返回原列表。
+ */
+function filterDevicesByKeyword(items, keyword) {
+  const needle = keyword.trim().toLowerCase();
+  if (!needle) {
+    return items;
+  }
+  return items.filter((item) =>
+    [item.name, item.category, item.device_type, item.location, item.published_by].some(
+      (field) => String(field || "").toLowerCase().includes(needle)
+    )
+  );
+}
+
+/**
  * 设备监控页。
  *
  * Returns:
@@ -119,6 +141,7 @@ export default function DeviceMonitorPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [activeAccessMode, setActiveAccessMode] = useState("all");
+  const [keyword, setKeyword] = useState("");
 
   /**
    * 加载设备列表。
@@ -189,7 +212,10 @@ export default function DeviceMonitorPage() {
   const warningCount = devices.filter(
     (item) => ["warning", "offline", "error", "failed"].includes(item.status_snapshot?.state)
   ).length;
-  const visibleDevices = filterDevicesByAccessMode(devices, activeAccessMode);
+  const visibleDevices = filterDevicesByKeyword(
+    filterDevicesByAccessMode(devices, activeAccessMode),
+    keyword
+  );
   const accessTabs = ACCESS_MODE_TABS.map((tab) => ({
     ...tab,
     label: `${tab.label} (${filterDevicesByAccessMode(devices, tab.key).length})`
@@ -228,6 +254,13 @@ export default function DeviceMonitorPage() {
         title="设备状态列表"
         extra={
           <Space>
+            <Input
+              allowClear
+              placeholder="搜索设备名称 / 分类 / 位置 / 发布人"
+              style={{ width: 220 }}
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+            />
             <Button
               icon={<ReloadOutlined />}
               onClick={() => loadDevices({ refreshStatus: true })}

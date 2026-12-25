@@ -50,9 +50,15 @@ export default function DeviceDetailDrawer({ open, device, onClose, onCancelAcce
             <Descriptions.Item label="启用状态">
               {device.enabled ? "已启用" : "未启用"}
             </Descriptions.Item>
-            <Descriptions.Item label="最近心跳">
-              {device.status_snapshot?.updated_at || "暂无"}
-            </Descriptions.Item>
+            {device.adapter_type === "smartaccess" ? (
+              <Descriptions.Item label="最近心跳">
+                {device.status_snapshot?.last_heartbeat_at || "暂无"}
+              </Descriptions.Item>
+            ) : (
+              <Descriptions.Item label="最近探测时间">
+                {device.status_snapshot?.updated_at || "暂无"}
+              </Descriptions.Item>
+            )}
             <Descriptions.Item label="位置">
               {device.location || "未登记"}
             </Descriptions.Item>

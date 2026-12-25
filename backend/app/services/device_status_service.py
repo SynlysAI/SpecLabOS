@@ -63,6 +63,9 @@ class DeviceStatusService:
     def refresh_device(self, device: DeviceResource) -> DeviceResource:
         """刷新单台设备状态。
 
+        只有真正发起过探测才写 ``status_updated_at``;禁用、SmartAccess 设备
+        与没配置探测方式的分支不写,避免用查询时刻冒充探测时间。
+
         Args:
             device: 待刷新设备。
 
@@ -70,7 +73,6 @@ class DeviceStatusService:
             刷新后的设备。
         """
         spec = STATUS_PROBE_SPECS.get(device.device_id)
-        device.status_updated_at = datetime.now()
         if not device.enabled:
             self._mark_disabled(device)
             return device
@@ -78,12 +80,15 @@ class DeviceStatusService:
             return device
         if device.adapter_type == STANDARD_ADAPTER_TYPE:
             self._refresh_standard_device(device)
+            self._mark_probed(device)
             return device
         if self._has_config_probe(device.device_id):
             self._refresh_by_config_probe(device)
+            self._mark_probed(device)
             return device
         if device.device_id in TCP_PROBE_DEVICE_IDS:
             self._refresh_by_tcp_probe(device)
+            self._mark_probed(device)
             return device
         if spec is None:
             self._mark_unknown(device, "未配置状态探测接口")
@@ -101,21 +106,27 @@ class DeviceStatusService:
             )
         except request_exceptions.Timeout as exc:
             self._mark_offline(device, f"状态接口超时: {exc}", spec)
+            self._mark_probed(device)
             return device
         except request_exceptions.ConnectionError as exc:
             self._mark_offline(device, f"状态接口连接失败: {exc}", spec)
+            self._mark_probed(device)
             return device
         except request_exceptions.HTTPError as exc:
             self._mark_http_error(device, exc, spec)
+            self._mark_probed(device)
             return device
         except request_exceptions.RequestException as exc:
             self._mark_error(device, f"状态接口请求失败: {exc}", spec)
+            self._mark_probed(device)
             return device
         except Exception as exc:  # noqa: BLE001
             self._mark_error(device, f"状态探测异常: {exc}", spec)
+            self._mark_probed(device)
             return device
 
         self._mark_connected(device, result, spec)
+        self._mark_probed(device)
         return device
 
     @staticmethod
@@ -512,6 +523,17 @@ class DeviceStatusService:
         device.maintenance_status = "available"
         device.status_sources = [spec.source, spec.capability_key]
         device.status_message = message
+
+    @staticmethod
+    def _mark_probed(device: DeviceResource) -> None:
+        """记录一次真实探测完成的时间。
+
+        只在确实发起过探测(成功或失败)后调用,列表展示的「最近探测时间」用它。
+
+        Args:
+            device: 刚完成探测的设备资源。
+        """
+        device.status_updated_at = datetime.now()
 
     @staticmethod
     def _extract_execution_status(result: dict[str, Any]) -> str:
