@@ -14,30 +14,34 @@ const columns = [
   {
     title: "设备",
     key: "device",
-    width: 280,
+    width: 400,
     render: (_, record) => (
       <Space size={12}>
         {record.image_url ? (
           <Image
             src={resolveDeviceImageUrl(record.image_url)}
             alt={record.name}
-            width={36}
-            height={36}
+            width={40}
+            height={40}
             style={{ borderRadius: 8, objectFit: "cover" }}
             preview={false}
           />
         ) : null}
         <Space direction="vertical" size={0}>
-          <Space size={6}>
-            <Text strong ellipsis={{ tooltip: record.name }} style={{ maxWidth: 150 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, maxWidth: "100%" }}>
+            <Text
+              strong
+              ellipsis={{ tooltip: record.name }}
+              style={{ maxWidth: 300, minWidth: 0, flexShrink: 1 }}
+            >
               {record.name}
             </Text>
             {record.permission === "control" ? (
-              <Tag color="green" bordered={false}>可控</Tag>
+              <Tag color="green" bordered={false} style={{ flexShrink: 0 }}>可控</Tag>
             ) : (
-              <Tag bordered={false}>只读</Tag>
+              <Tag bordered={false} style={{ flexShrink: 0 }}>只读</Tag>
             )}
-          </Space>
+          </div>
           <span style={{ color: "#667085", fontSize: 12 }}>{record.device_type}</span>
         </Space>
       </Space>
@@ -46,24 +50,28 @@ const columns = [
   {
     title: "分类",
     dataIndex: "category",
-    key: "category"
+    key: "category",
+    width: 170,
+    ellipsis: true
   },
   {
     title: "接入模式",
     dataIndex: "adapter_type",
     key: "adapter_type",
+    width: 120,
     render: (value) => formatDeviceAccessMode(value)
   },
   {
     title: "状态",
     dataIndex: ["status_snapshot", "state"],
     key: "state",
+    width: 90,
     render: (value) => <StatusTag status={value} />
   },
   {
     title: "最近心跳",
     key: "last_seen",
-    width: 170,
+    width: 160,
     render: (_, record) => {
       const value =
         record.adapter_type === "smartaccess"
@@ -76,6 +84,7 @@ const columns = [
     title: "启用",
     dataIndex: "enabled",
     key: "enabled",
+    width: 70,
     render: (value) => (value ? "是" : "否")
   }
 ];
@@ -301,6 +310,7 @@ export default function DeviceMonitorPage() {
             dataSource={visibleDevices}
             loading={refreshing}
             pagination={false}
+            tableLayout="fixed"
             locale={{ emptyText: loadError ? "设备列表加载失败" : "暂无该接入模式设备" }}
             onRow={(record) => ({
               onClick: () => handleOpenDetail(record),
