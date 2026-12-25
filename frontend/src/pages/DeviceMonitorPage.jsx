@@ -61,7 +61,7 @@ const columns = [
     render: (value) => <StatusTag status={value} />
   },
   {
-    title: "最近心跳 / 探测时间",
+    title: "最近心跳",
     key: "last_seen",
     width: 170,
     render: (_, record) => {
