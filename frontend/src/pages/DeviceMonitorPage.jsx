@@ -236,7 +236,7 @@ export default function DeviceMonitorPage() {
     (item) => ["online", "running", "idle"].includes(item.status_snapshot?.state)
   ).length;
   const warningCount = devices.filter(
-    (item) => ["warning", "error", "failed"].includes(item.status_snapshot?.state)
+    (item) => ["warning", "error", "failed", "unknown"].includes(item.status_snapshot?.state)
   ).length;
   const visibleDevices = filterDevicesByKeyword(
     filterDevicesByAccessMode(devices, activeAccessMode),
