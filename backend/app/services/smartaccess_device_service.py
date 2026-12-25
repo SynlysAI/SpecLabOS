@@ -409,11 +409,26 @@ class SmartAccessDeviceService:
         return "" if text in {"", "--"} else text
 
     @staticmethod
+    def _resolve_info_text(device_info: Any, key: str) -> str:
+        """取执行端上报的设备元信息文本。
+
+        Args:
+            device_info: 节点视图里的 ``device_info``;查不到节点时传空字典。
+            key: 要取的字段名。
+
+        Returns:
+            字段文本;缺字段、空串或不是字典时返回空串。
+        """
+        if not isinstance(device_info, dict):
+            return ""
+        return str(device_info.get(key) or "").strip()
+
+    @staticmethod
     def _apply_node_status(
         resource: DeviceResource,
         node_status_map: dict[str, dict],
     ) -> None:
-        """根据执行端心跳注入 ``connection_status`` 与真实心跳时间。
+        """根据执行端心跳注入 ``connection_status``、真实心跳时间与执行端信息。
 
         Args:
             resource: SmartAccess 虚拟设备资源。
@@ -430,6 +445,13 @@ class SmartAccessDeviceService:
         node = node_status_map.get(node_id) or {}
         node_status = node.get("status")
         resource.last_heartbeat_at = SmartAccessDeviceService._resolve_heartbeat_text(node)
+        device_info = node.get("device_info")
+        resource.smartaccess_version = SmartAccessDeviceService._resolve_info_text(
+            device_info, "app_version"
+        )
+        resource.node_hostname = SmartAccessDeviceService._resolve_info_text(
+            device_info, "hostname"
+        )
         if node_status == "online":
             resource.connection_status = "online"
             if "node_heartbeat" not in resource.status_sources:
