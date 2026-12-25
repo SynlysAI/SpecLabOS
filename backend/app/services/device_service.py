@@ -116,6 +116,8 @@ class DeviceService:
                 ),
                 "updated_at": updated_at,
                 "last_heartbeat_at": device.last_heartbeat_at or "暂无",
+                "smartaccess_version": device.smartaccess_version or "暂无",
+                "node_hostname": device.node_hostname or "暂无",
             },
         }
         image_url = device.image_url or DeviceService._get_config_image_url(

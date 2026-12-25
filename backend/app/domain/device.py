@@ -39,5 +39,9 @@ class DeviceResource(BaseModel):
     status_message: str = ""
     # 执行端上报的真实心跳时间文本(已转 UTC+8);SmartAccess 设备用,没有心跳时为空
     last_heartbeat_at: str = ""
+    # SmartAccess 客户端版本号(执行端心跳 device_info.app_version);没有时为空
+    smartaccess_version: str = ""
+    # 执行端主机名(执行端心跳 device_info.hostname);没有时为空
+    node_hostname: str = ""
     # 设备列表里的排序值，越小越靠前；由设备网关给出的设备带这个值
     display_order: int | None = None

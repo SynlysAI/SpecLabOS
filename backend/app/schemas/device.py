@@ -12,6 +12,10 @@ class DeviceStatusSnapshot(BaseModel):
     updated_at: str = "暂无"
     # 执行端真实心跳时间;SmartAccess 设备用,没有心跳时为「暂无」
     last_heartbeat_at: str = "暂无"
+    # SmartAccess 客户端版本号;旧客户端没上报时为「暂无」
+    smartaccess_version: str = "暂无"
+    # 执行端主机名;没有时为「暂无」
+    node_hostname: str = "暂无"
 
 
 class DeviceItem(BaseModel):

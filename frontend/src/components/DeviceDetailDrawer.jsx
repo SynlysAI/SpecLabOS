@@ -51,9 +51,17 @@ export default function DeviceDetailDrawer({ open, device, onClose, onCancelAcce
               {device.enabled ? "已启用" : "未启用"}
             </Descriptions.Item>
             {device.adapter_type === "smartaccess" ? (
-              <Descriptions.Item label="最近心跳">
-                {device.status_snapshot?.last_heartbeat_at || "暂无"}
-              </Descriptions.Item>
+              <>
+                <Descriptions.Item label="最近心跳">
+                  {device.status_snapshot?.last_heartbeat_at || "暂无"}
+                </Descriptions.Item>
+                <Descriptions.Item label="SmartAccess 版本">
+                  {device.status_snapshot?.smartaccess_version || "暂无"}
+                </Descriptions.Item>
+                <Descriptions.Item label="执行端主机名">
+                  {device.status_snapshot?.node_hostname || "暂无"}
+                </Descriptions.Item>
+              </>
             ) : (
               <Descriptions.Item label="最近探测时间">
                 {device.status_snapshot?.updated_at || "暂无"}
