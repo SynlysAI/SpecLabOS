@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Button, Card, Col, Image, Input, message, Row, Space, Spin, Table, Tabs, Tag } from "antd";
+import { Alert, Button, Card, Col, Image, Input, message, Row, Space, Spin, Table, Tabs, Tag, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 
 import DeviceDetailDrawer from "../components/DeviceDetailDrawer";
@@ -8,25 +8,30 @@ import StatusTag from "../components/StatusTag";
 import { cancelDeviceAccess, fetchDevices, resolveDeviceImageUrl } from "../services/deviceApi";
 import { formatDeviceAccessMode } from "../utils/deviceDisplay";
 
+const { Text } = Typography;
+
 const columns = [
   {
     title: "设备",
     key: "device",
+    width: 280,
     render: (_, record) => (
       <Space size={12}>
         {record.image_url ? (
           <Image
             src={resolveDeviceImageUrl(record.image_url)}
             alt={record.name}
-            width={44}
-            height={44}
+            width={36}
+            height={36}
             style={{ borderRadius: 8, objectFit: "cover" }}
             preview={false}
           />
         ) : null}
         <Space direction="vertical" size={0}>
           <Space size={6}>
-            <strong>{record.name}</strong>
+            <Text strong ellipsis={{ tooltip: record.name }} style={{ maxWidth: 150 }}>
+              {record.name}
+            </Text>
             {record.permission === "control" ? (
               <Tag color="green" bordered={false}>可控</Tag>
             ) : (
@@ -54,6 +59,18 @@ const columns = [
     dataIndex: ["status_snapshot", "state"],
     key: "state",
     render: (value) => <StatusTag status={value} />
+  },
+  {
+    title: "最近心跳",
+    key: "last_seen",
+    width: 170,
+    render: (_, record) => {
+      const value =
+        record.adapter_type === "smartaccess"
+          ? record.status_snapshot?.last_heartbeat_at
+          : record.status_snapshot?.updated_at;
+      return <span style={{ whiteSpace: "nowrap" }}>{value || "暂无"}</span>;
+    }
   },
   {
     title: "启用",
@@ -210,7 +227,7 @@ export default function DeviceMonitorPage() {
     (item) => ["online", "running", "idle"].includes(item.status_snapshot?.state)
   ).length;
   const warningCount = devices.filter(
-    (item) => ["warning", "offline", "error", "failed"].includes(item.status_snapshot?.state)
+    (item) => ["warning", "error", "failed"].includes(item.status_snapshot?.state)
   ).length;
   const visibleDevices = filterDevicesByKeyword(
     filterDevicesByAccessMode(devices, activeAccessMode),
